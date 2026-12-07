@@ -1242,7 +1242,10 @@ async function setAuthenticatedView(user) {
   }));
   try {
     await loadClassroomData();
-    if (requestId === authViewRequest && currentUser?.id === user.id) renderWorkspacePicker();
+    if (requestId === authViewRequest && currentUser?.id === user.id) {
+      if (classes.length === 1) openClientWorkspace(classes[0].id);
+      else renderWorkspacePicker();
+    }
   } catch (error) {
     if (requestId === authViewRequest && currentUser?.id === user.id) {
       workspaceLoadWarning = '';
