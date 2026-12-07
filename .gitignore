@@ -5,6 +5,9 @@ classroom-dist/
 .continue/
 .kilo/
 .playwright-mcp/
+.vscode/
+classroom-pilot-desktop.png
+MakeXcompetion2026Rules/* (1).pdf
 
 # BOB workspace memory
 .bob/
