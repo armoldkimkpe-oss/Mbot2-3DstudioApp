@@ -4,11 +4,13 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "start": "vite --config classroom.vite.config.js --configLoader native --port 5173 --open /classroom-workspace.html",
+    "start": "npm run css:build && vite --config classroom.vite.config.js --configLoader native --port 5173 --open /classroom-workspace.html",
     "dev": "tailwindcss -i ./src/input.css -o ./dist/output.css --watch=always",
-    "build": "tailwindcss -i ./src/input.css -o ./dist/output.css --minify",
+    "css:build": "tailwindcss -i ./src/input.css -o ./dist/output.css --minify",
+    "build": "npm run css:build && node scripts/prepare-classroom-build.js && vite build --config classroom.vite.config.js --configLoader native",
     "classroom:dev": "vite --config classroom.vite.config.js --configLoader native --open /classroom-workspace.html",
-    "classroom:build": "tailwindcss -i ./src/input.css -o ./dist/output.css --minify && node scripts/prepare-classroom-build.js && vite build --config classroom.vite.config.js --configLoader native"
+    "classroom:build": "npm run build",
+    "test": "node scripts/check-syntax.js && node --test tests/practice-attempt-storage.test.mjs"
   },
   "keywords": [],
   "type": "commonjs",

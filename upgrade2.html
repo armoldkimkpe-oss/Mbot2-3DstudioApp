@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <style>html:not(.session-verified) body { visibility: hidden; }</style>
   <title>mBot2 Studio 3D — Makeblock Robotics & mBlock Visual Simulator</title>
   <link rel="icon" href="data:,">
   <link href="./dist/output.css" rel="stylesheet" />
@@ -156,6 +157,7 @@
       }
     }
   </style>
+  <script type="module" src="./src/simulator-auth.js"></script>
 </head>
 <body class="min-h-screen flex flex-col">
 
@@ -1078,6 +1080,7 @@
 
   <script type="module">
     import { MAKEX_2026_DIVISIONS, getMakeX2026Division } from './makex-2026.js';
+    import { PRACTICE_ATTEMPTS_BASE_KEY, practiceAttemptsStorageKey } from './src/practice-attempt-storage.mjs';
     import * as THREE from 'three';
     import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
     import { STLLoader } from 'three/addons/loaders/STLLoader.js';
@@ -1865,7 +1868,7 @@
         sentAt: Date.now()
       };
       if (cameraStationWindow && !cameraStationWindow.closed) {
-        cameraStationWindow.postMessage(message, '*');
+        cameraStationWindow.postMessage(message, window.location.origin);
       }
       if (cameraStationChannel) cameraStationChannel.postMessage(message);
     }
@@ -1973,6 +1976,7 @@
 
     function initializeCameraStationConnection() {
       window.addEventListener('message', event => {
+        if (event.origin !== window.location.origin) return;
         if (cameraStationWindow && event.source !== cameraStationWindow) return;
         if (!cameraStationWindow || event.source !== cameraStationWindow) return;
         handleCameraStationMessage(event.data);
@@ -1987,7 +1991,7 @@
             id: `simulator:${++cameraStationSequence}`,
             sourceId: 'simulator',
             type: 'simulator_closed'
-          }, '*');
+          }, window.location.origin);
         }
         if (cameraStationChannel) cameraStationChannel.close();
       });
@@ -2741,6 +2745,7 @@
         });
 
         device.addEventListener('gattserverdisconnected', () => {
+          stopMBlockProgram(false);
           bleState.connected = false;
           bleState.transport = 'none';
           bleState.txChar = null;
@@ -2854,6 +2859,12 @@
     }
 
     async function disconnectMBot2Bluetooth() {
+      stopMBlockProgram(false);
+      const stopSent = await stopPhysicalMotors();
+      if (bleState.connected && !bleState.simulated && !stopSent) {
+        showToast('Could not send the motor stop command. The robot remains connected; use its physical stop or power switch, then try again.', 'warn');
+        return;
+      }
       stopMBot2TelemetryPolling();
       bleState.poseAnchor = null;
       bleState.poseYawOffset = null;
@@ -2893,7 +2904,7 @@
       showToast('Physical mBot2 Digital Twin Disconnected', 'info');
     }
 
-    async function sendMBot2BleMotorFrame(rpmL, rpmR) {
+    async function sendMBot2BleMotorFrame(rpmL, rpmR, forceStop = false) {
       if (!bleState.connected) return;
       const now = performance.now();
 
@@ -2910,16 +2921,16 @@
         return;
       }
 
-      if (isCameraTrackingActive() && !isSimulatorDriveActive()) return;
-      if (isCameraTrackingActive() && bleState.syncMode === 'real_to_sim') return;
-      if (bleState.syncMode === 'real_to_sim' ||
-          (bleState.syncMode === 'duplex' && !isSimulatorDriveActive() && (rpmL !== 0 || rpmR !== 0))) return;
+      if (!forceStop && isCameraTrackingActive() && !isSimulatorDriveActive()) return;
+      if (!forceStop && isCameraTrackingActive() && bleState.syncMode === 'real_to_sim') return;
+      if (!forceStop && bleState.syncMode === 'real_to_sim') return;
+      if (!forceStop && bleState.syncMode === 'duplex' && !isSimulatorDriveActive() && (rpmL !== 0 || rpmR !== 0)) return;
 
       const lClamp = Math.max(-200, Math.min(200, Math.round(rpmL)));
       const rClamp = Math.max(-200, Math.min(200, Math.round(rpmR)));
       const command = `${lClamp}:${rClamp}`;
       const motorActive = lClamp !== 0 || rClamp !== 0;
-      if (command === bleState.lastMotorCommand &&
+      if (!forceStop && command === bleState.lastMotorCommand &&
           (!motorActive || now - bleState.lastMotorCommandTime < MBOT2_MOTOR_REFRESH_MS)) return;
 
       const request = { lClamp, rClamp, command };
@@ -2936,7 +2947,7 @@
           bleState.lastPacketTime = performance.now();
           bleState.lastMotorCommand = nextRequest.command;
           bleState.lastMotorCommandTime = bleState.lastPacketTime;
-          const sent = await writeToRealRobot(`mbot2.drive_speed(${nextRequest.lClamp},${-nextRequest.rClamp})\r\n`);
+          const sent = await writeToRealRobot(`mbot2.drive_speed(${nextRequest.lClamp},${-nextRequest.rClamp})\r\n`, forceStop && nextRequest.lClamp === 0 && nextRequest.rClamp === 0);
           if (!sent) bleState.lastMotorCommand = null;
           nextRequest = bleState.pendingMotorCommand;
         }
@@ -2944,6 +2955,19 @@
         bleState.pendingMotorCommand = null;
         bleState.motorWritePending = false;
       }
+    }
+
+    async function stopPhysicalMotors() {
+      robot.rpmL = 0;
+      robot.rpmR = 0;
+      if (!bleState.connected || bleState.simulated) return true;
+      const startedAt = performance.now();
+      await sendMBot2BleMotorFrame(0, 0, true);
+      while (bleState.connected && performance.now() - startedAt < 1500) {
+        if (!bleState.motorWritePending && bleState.lastMotorCommand === '0:0') return true;
+        await new Promise(resolve => setTimeout(resolve, 25));
+      }
+      return false;
     }
 
     // =========================================================================
@@ -5690,6 +5714,18 @@
     let workspaceBlocks = [];
     let selectedCategory = 'events';
     let programRunId = 0;
+    let mBlockProgramStartedAt = 0;
+    let physicalProgramTimer = null;
+    const MAX_PHYSICAL_PROGRAM_MS = 120000;
+
+    function enforcePhysicalProgramLimit(runId) {
+      if (!bleState.connected || bleState.simulated || performance.now() - mBlockProgramStartedAt < MAX_PHYSICAL_PROGRAM_MS) return true;
+      if (runId === programRunId && isProgramRunning) {
+        showToast('Physical program stopped after two minutes. Check the robot before starting another run.', 'warn');
+        stopMBlockProgram();
+      }
+      return false;
+    }
 
     const BLOCK_CATALOG = {
       devices: [
@@ -6115,6 +6151,7 @@
         const start = simTimeMs;
         function step() {
           if (runId !== programRunId || !isProgramRunning) return resolve(false);
+          if (!enforcePhysicalProgramLimit(runId)) return resolve(false);
           if (simTimeMs - start >= ms) return resolve(true);
           requestAnimationFrame(step);
         }
@@ -6161,6 +6198,7 @@
     async function executeBlockList(blocks, runId) {
       for (const b of blocks) {
         if (runId !== programRunId || !isProgramRunning) return;
+        if (!enforcePhysicalProgramLimit(runId)) return;
         highlightBlock(b.id, true);
         setLiveInstruction(getBlockInstruction(b));
 
@@ -6210,7 +6248,7 @@
         } else if (b.type === 'reset_yaw') {
           robot.angle = 0;
         } else if (b.type === 'wait_until') {
-          while (runId === programRunId && isProgramRunning && !evaluateCondition(b.params.cond)) {
+          while (runId === programRunId && isProgramRunning && enforcePhysicalProgramLimit(runId) && !evaluateCondition(b.params.cond)) {
             await sleepTick(30, runId);
           }
         } else if (b.type === 'gripper_set') {
@@ -6225,12 +6263,12 @@
         } else if (b.type === 'repeat_times') {
           const times = Math.max(0, Math.min(100, Number(b.params.times) || 0));
           for (let t = 0; t < times; t++) {
-            if (runId !== programRunId || !isProgramRunning) break;
+            if (runId !== programRunId || !isProgramRunning || !enforcePhysicalProgramLimit(runId)) break;
             await executeBlockList(b.children || [], runId);
             await sleepTick(16, runId);
           }
         } else if (b.type === 'forever') {
-          while (runId === programRunId && isProgramRunning) {
+          while (runId === programRunId && isProgramRunning && enforcePhysicalProgramLimit(runId)) {
             await executeBlockList(b.children || [], runId);
             await sleepTick(20, runId);
           }
@@ -6257,7 +6295,14 @@
       stopMBlockProgram();
       isProgramRunning = true;
       programRunId += 1;
+      mBlockProgramStartedAt = performance.now();
       const myRunId = programRunId;
+      physicalProgramTimer = setTimeout(() => {
+        if (myRunId === programRunId && isProgramRunning && bleState.connected && !bleState.simulated) {
+          showToast('Physical program stopped after two minutes. Check the robot before starting another run.', 'warn');
+          stopMBlockProgram();
+        }
+      }, MAX_PHYSICAL_PROGRAM_MS);
 
       const pill = document.getElementById('hud-running-pill');
       const status = document.getElementById('screen-status');
@@ -6298,11 +6343,19 @@
       if (evtKey === 'button_B') runMBlockProgram('when_btn_b');
     }
 
-    function stopMBlockProgram() {
+    function stopMBlockProgram(sendHardwareStop = true) {
       isProgramRunning = false;
       programRunId += 1;
+      mBlockProgramStartedAt = 0;
+      if (physicalProgramTimer) clearTimeout(physicalProgramTimer);
+      physicalProgramTimer = null;
       robot.rpmL = 0;
       robot.rpmR = 0;
+      if (sendHardwareStop && bleState.connected && !bleState.simulated) {
+        void stopPhysicalMotors().then(sent => {
+          if (!sent && bleState.connected) showToast('Motor stop could not be sent. Use the robot’s physical stop or power switch.', 'warn');
+        });
+      }
       document.querySelectorAll('.mblock-active').forEach(el => el.classList.remove('mblock-active'));
       const pill = document.getElementById('hud-running-pill');
       const status = document.getElementById('screen-status');
@@ -6418,11 +6471,16 @@
       { id: 20, title: 'mBot2 Grand Finale', category: 'Ultrasonic 2', mat: 'obstacle', start: { x: 180, y: 450, a: 0 }, target: { x: 830, y: 170, r: 42 }, obstacles: [{ x: 360, y: 320, w: 200, h: 45 }, { x: 540, y: 190, w: 45, h: 175 }], desc: 'Combine Ultrasonic sensing, LED signaling, and precision turns to reach the final beacon!', hint: 'Route north around the L-shaped barrier to (830, 170).' }
     ];
 
-    const PRACTICE_ATTEMPTS_KEY = 'mbot2_practice_attempts_v1';
-    const ACTIVE_PRACTICE_ATTEMPT_KEY = 'mbot2_active_practice_attempt_v1';
-    const ASSIGNED_PACK_CACHE_KEY = 'mbot2_assignment_competition_packs_v1';
     const assignmentParam = new URLSearchParams(window.location.search).get('assignment') || '';
-    const assignedPracticeId = /^[0-9a-f-]{36}$/i.test(assignmentParam) ? assignmentParam : null;
+    const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+    const assignedPracticeId = UUID_PATTERN.test(assignmentParam) ? assignmentParam : null;
+    const studentParam = new URLSearchParams(window.location.search).get('student') || '';
+    const studentAttemptsKey = practiceAttemptsStorageKey(studentParam);
+    const attemptOwnerId = studentAttemptsKey ? studentParam.toLowerCase() : null;
+    const attemptKeySuffix = attemptOwnerId ? `_${attemptOwnerId}` : '';
+    const PRACTICE_ATTEMPTS_KEY = studentAttemptsKey || PRACTICE_ATTEMPTS_BASE_KEY;
+    const ACTIVE_PRACTICE_ATTEMPT_KEY = `mbot2_active_practice_attempt_v1${attemptKeySuffix}`;
+    const ASSIGNED_PACK_CACHE_KEY = 'mbot2_assignment_competition_packs_v1';
     const ASSIGNED_PHYSICAL_INSPECTION_KEY = assignedPracticeId ? `mbot2_physical_robot_inspection_v1_${assignedPracticeId}` : null;
     let assignedCompetitionPack = null;
     let assignedPackCollisionCount = 0;
@@ -7571,6 +7629,11 @@
     function handleDeviceSTLUpload(event) {
       const file = event.target && event.target.files && event.target.files[0];
       if (!file || !deviceGroup) return;
+      if (file.size > 25 * 1024 * 1024) {
+        event.target.value = '';
+        showToast('That STL is too large. Choose a file smaller than 25 MB.', 'warn');
+        return;
+      }
       const opts = readDeviceImportOptions();
       const url = URL.createObjectURL(file);
       showToast(`🧩 Importing ${file.name} as a device...`, 'info');
@@ -7814,7 +7877,7 @@
           : '<div class="py-0.5 text-slate-500">built-in</div>';
         return `<div class="bg-mbDark border border-mbBorder rounded-xl p-2.5 flex flex-col gap-1.5">
           <div class="flex items-center justify-between gap-2">
-            <div class="text-xs font-extrabold text-white truncate">${d.kind === 'stl' ? '📐' : '🧩'} ${d.name.replace(/</g, '&lt;')}</div>
+            <div class="text-xs font-extrabold text-white truncate">${d.kind === 'stl' ? '📐' : '🧩'} ${escapeHtmlAttr(d.name)}</div>
             <div class="flex items-center gap-1 shrink-0">
               <button type="button" onclick="toggleDeviceVisible(${d.uid})" class="text-[11px] bg-mbPanel hover:bg-slate-700 border border-mbBorder px-1.5 py-0.5 rounded cursor-pointer">${d.visible ? 'Hide' : 'Show'}</button>
               <button type="button" onclick="removeDevice(${d.uid})" class="text-[11px] bg-mbPanel hover:bg-rose-600 border border-mbBorder px-1.5 py-0.5 rounded cursor-pointer">✕</button>
@@ -7875,6 +7938,11 @@
     function handleMissionSTLUpload(event) {
       const file = event.target && event.target.files && event.target.files[0];
       if (!file || !missionObj3DGroup) return;
+      if (file.size > 25 * 1024 * 1024) {
+        event.target.value = '';
+        showToast('That STL is too large. Choose a file smaller than 25 MB.', 'warn');
+        return;
+      }
       const o = readMissionImportOptions();
       const url = URL.createObjectURL(file);
       showToast(`📦 Importing mission object ${file.name}...`, 'info');
@@ -7965,7 +8033,7 @@
       host.innerHTML = missionObjects.map(m => `
         <div class="bg-mbDark border border-mbBorder rounded-xl p-2.5 flex flex-col gap-1.5">
           <div class="flex items-center justify-between gap-2">
-            <div class="text-xs font-extrabold text-white truncate">📦 ${m.name.replace(/</g, '&lt;')}</div>
+            <div class="text-xs font-extrabold text-white truncate">📦 ${escapeHtmlAttr(m.name)}</div>
             <div class="flex items-center gap-1 shrink-0">
               <label class="flex items-center gap-1 text-[10px] text-slate-300 cursor-pointer"><input type="checkbox" ${m.movable ? 'checked' : ''} onchange="updateMissionField(${m.uid},'movable',this.checked)" class="accent-[#00A8E8]"> Movable</label>
               <input type="color" value="${m.color}" class="w-6 h-5 bg-transparent border-0 cursor-pointer" onchange="updateMissionField(${m.uid},'color',this.value)">
@@ -7986,13 +8054,13 @@
       lift: { id: 'S2', closed: 10, open: 120 }
     };
 
-    async function writeToRealRobot(text) {
+    async function writeToRealRobot(text, forceStop = false) {
       if (!bleState.connected) return false;
       if (bleState.simulated) {
         bleState.txCount += 1;
         return true;
       }
-      if (bleState.syncMode === 'real_to_sim') return false;
+      if (bleState.syncMode === 'real_to_sim' && !forceStop) return false;
       try {
         if (bleState.transport === 'ble' && bleState.txChar) {
           await enqueueCyberPiFrame(buildCyberPiScriptFrame(text.trim()));
@@ -8072,25 +8140,100 @@
       }
     }
 
+    function normalizeImportedRobotBuild(data) {
+      if (!data || data.app !== 'mBot2 Studio 3D build' || data.version !== 1) throw new Error('Invalid build file');
+      if (!Array.isArray(data.devices) || data.devices.length > 30 || !Array.isArray(data.missionObjects) || data.missionObjects.length > 100) {
+        throw new Error('Invalid build contents');
+      }
+      const finiteIn = (value, min, max) => typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
+      const hexColor = value => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? value : '#00A8E8';
+      const cleanName = value => typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 40) : 'Imported object';
+      const validGeometry = value => {
+        if (typeof value !== 'string' || value.length < 16 || value.length > 12 * 1024 * 1024 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) return false;
+        try {
+          const binary = atob(value);
+          if (!binary.length || binary.length % 12 !== 0) return false;
+          const bytes = new Uint8Array(binary.length);
+          for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+          const vertices = new Float32Array(bytes.buffer);
+          return vertices.length >= 9 && vertices.length <= 3_000_000 && vertices.length % 9 === 0
+            && vertices.every(component => Number.isFinite(component) && Math.abs(component) <= 10000);
+        } catch { return false; }
+      };
+      const cleanVector = value => {
+        if (!value || typeof value !== 'object') return null;
+        return ['x', 'y', 'z'].every(axis => finiteIn(value[axis], -1000, 1000))
+          ? { x: value.x, y: value.y, z: value.z }
+          : null;
+      };
+
+      const profile = Object.hasOwn(MAKEX_ROBOT_PROFILES, data.profile) && data.profile !== 'custom_stl' ? data.profile : 'starter';
+      const devices = data.devices.map(device => {
+        if (!device || typeof device !== 'object') throw new Error('Invalid device');
+        const mount = Object.hasOwn(SOCKETS, device.mount) ? device.mount : 'front';
+        const off = cleanVector(device.off) || { x: 0, y: 0, z: 0 };
+        const rotY = finiteIn(device.rotY, -180, 180) ? device.rotY : 0;
+        const scale = finiteIn(device.scale, 0.3, 2.5) ? device.scale : 1;
+        if (device.kind === 'builtin') {
+          if (!Object.hasOwn(DEVICE_CATALOG, device.key)) throw new Error('Unknown built-in device');
+          return { kind: 'builtin', key: device.key, mount, off, rotY, scale, visible: device.visible !== false };
+        }
+        if (device.kind !== 'stl' || !validGeometry(device.raw)) throw new Error('Invalid device geometry');
+        const prep = device.prep;
+        const unit = prep?.unit === 'auto' ? 'auto' : String(prep?.unit ?? '');
+        if (!prep || typeof prep.zUp !== 'boolean' || !finiteIn(prep.sizeMm, 5, 1000)
+          || (unit !== 'auto' && (!Number.isFinite(Number(unit)) || Number(unit) <= 0 || Number(unit) > 10))) {
+          throw new Error('Invalid device preparation settings');
+        }
+        const anim = Object.hasOwn(ANIM_LABELS, device.anim) ? device.anim : 'none';
+        return {
+          kind: 'stl', key: 'stl', name: cleanName(device.name), mount, off, rotY, scale,
+          anim, visible: device.visible !== false, color: hexColor(device.color), mirror: device.mirror === true,
+          raw: device.raw, prep: { zUp: prep.zUp, sizeMm: prep.sizeMm, unit }
+        };
+      });
+      const missionObjects = data.missionObjects.map(mission => {
+        if (!mission || typeof mission !== 'object' || !finiteIn(mission.x, 0, ARENA_W) || !finiteIn(mission.y, 0, ARENA_H)) {
+          throw new Error('Invalid mission object');
+        }
+        const common = {
+          name: cleanName(mission.name), x: mission.x, y: mission.y,
+          movable: mission.movable === true, color: hexColor(mission.color),
+          scale: finiteIn(mission.scale, 0.3, 3) ? mission.scale : 1,
+          rot: finiteIn(mission.rot, -180, 180) ? mission.rot : 0
+        };
+        if (mission.kind === 'stl' && validGeometry(mission.geo)) return { ...common, kind: 'stl', geo: mission.geo };
+        if (mission.kind === 'can' || mission.kind === 'cube') return { ...common, kind: mission.kind };
+        throw new Error('Invalid mission object geometry');
+      });
+      return { profile, devices, missionObjects };
+    }
+
     function importRobotBuild(event) {
       const file = event.target.files && event.target.files[0];
       if (!file) return;
+      if (file.size > 20 * 1024 * 1024) {
+        event.target.value = '';
+        showToast('That build file is too large. Choose a file smaller than 20 MB.', 'warn');
+        return;
+      }
       const reader = new FileReader();
       reader.onload = (e) => {
         try {
           const data = JSON.parse(e.target.result);
-          if (!data || data.app !== 'mBot2 Studio 3D build') throw new Error('bad file');
+          const cleanBuild = normalizeImportedRobotBuild(data);
           while (devices.length) removeDevice(devices[0].uid);
           clearMissionObjects();
-          if (data.profile && MAKEX_ROBOT_PROFILES[data.profile] && data.profile !== 'custom_stl') selectMakeXRobotProfile(data.profile);
-          for (const d of data.devices || []) {
+          selectMakeXRobotProfile(cleanBuild.profile);
+          for (const d of cleanBuild.devices) {
             let dev;
             if (d.kind === 'builtin') {
               dev = addBuiltinDevice(d.key);
-            } else if (d.raw && d.prep) {
+              if (dev) Object.assign(dev, { mount: d.mount, off: d.off, rotY: d.rotY, scale: d.scale, visible: d.visible });
+            } else {
               dev = {
                 uid: deviceUid++, key: 'stl', kind: 'stl', name: d.name, mount: d.mount,
-                off: { x: 0, y: 0, z: 0 }, rotY: 0, scale: 1, anim: d.anim, visible: true,
+                off: d.off, rotY: d.rotY, scale: d.scale, anim: d.anim, visible: d.visible,
                 color: d.color, spinAxis: 'z', mirror: d.mirror, raw: geometryFromB64(d.raw), prep: d.prep,
                 material: new THREE.MeshStandardMaterial({ color: d.color, metalness: 0.5, roughness: 0.35 }),
                 group: new THREE.Group(), parts: {}
@@ -8103,16 +8246,16 @@
               applyDeviceTransform(dev);
             }
           }
-          for (const m of data.missionObjects || []) {
+          for (const m of cleanBuild.missionObjects) {
             let obj;
-            if (m.kind === 'stl' && m.geo) {
+            if (m.kind === 'stl') {
               const g = geometryFromB64(m.geo);
               g.computeBoundingBox();
               const sz = new THREE.Vector3();
               g.boundingBox.getSize(sz);
               obj = createMissionObject(m.name, g, sz, 'stl', m.movable, m.color);
             } else {
-              obj = addProceduralMission(m.kind === 'can' ? 'can' : 'cube');
+              obj = addProceduralMission(m.kind);
               if (obj) { obj.name = m.name; obj.mesh.material.color.set(m.color); obj.movable = m.movable; obj.color = m.color; }
             }
             if (obj) {
@@ -8232,28 +8375,109 @@
       showToast('⬇️ Practice history, stars & mBlock script exported!', 'success');
     }
 
+    function sanitizeImportedWorkspaceBlocks(value) {
+      if (!Array.isArray(value) || value.length > 100) throw new Error('Invalid workspace blocks');
+      const templates = new Map(Object.values(BLOCK_CATALOG).flat().map(template => [template.type, template]));
+      const conditions = new Set(['ultra_lt_25', 'ultra_lt_40', 'line_center', 'line_left', 'line_right', 'sees_red', 'sees_green', 'sees_blue']);
+      const colors = new Set(['cyan', 'green', 'red', 'yellow', 'purple', 'rainbow', 'off']);
+      const notes = new Set(['523.25', '587.33', '659.25', '783.99', '1046.50']);
+      let total = 0;
+
+      function clean(block, depth = 0) {
+        if (!block || typeof block !== 'object' || Array.isArray(block) || depth > 12 || ++total > 400) {
+          throw new Error('Invalid workspace block structure');
+        }
+        const template = templates.get(block.type);
+        if (!template) throw new Error('Unknown workspace block');
+        const instance = createBlockInstance(template);
+        const sourceParams = block.params && typeof block.params === 'object' && !Array.isArray(block.params) ? block.params : {};
+        const params = { ...template.params };
+
+        for (const [key, fallback] of Object.entries(template.params || {})) {
+          const candidate = sourceParams[key];
+          if (candidate === undefined) continue;
+          if (typeof fallback === 'number') {
+            if (typeof candidate !== 'number' || !Number.isFinite(candidate)) continue;
+            const bounds = {
+              cm: [0, 1000], deg: [0, 3600], rpm: [0, 200], rpmL: [-200, 200], rpmR: [-200, 200],
+              sec: [0, 60], times: [1, 100]
+            }[key];
+            if (!bounds) continue;
+            const bounded = Math.max(bounds[0], Math.min(bounds[1], candidate));
+            params[key] = key === 'times' ? Math.round(bounded) : bounded;
+          } else if (typeof fallback === 'string' && typeof candidate === 'string') {
+            if (key === 'text') params[key] = candidate.slice(0, 100);
+            else if (key === 'color' && colors.has(candidate)) params[key] = candidate;
+            else if (key === 'cond' && conditions.has(candidate)) params[key] = candidate;
+            else if (key === 'note' && notes.has(candidate)) params[key] = candidate;
+            else if (key === 'dir') {
+              const allowed = template.type === 'move_cm' ? ['forward', 'backward']
+                : template.type === 'turn_deg' ? ['left', 'right']
+                  : template.type === 'roller_set' ? ['in', 'out', 'stop'] : [];
+              if (allowed.includes(candidate)) params[key] = candidate;
+            } else if (key === 'state' && ['open', 'close'].includes(candidate)) params[key] = candidate;
+            else if (key === 'pos' && ['down', 'mid', 'up'].includes(candidate)) params[key] = candidate;
+          }
+        }
+
+        instance.params = params;
+        if (template.isCBlock) {
+          if (block.children !== undefined && (!Array.isArray(block.children) || block.children.length > 100)) {
+            throw new Error('Invalid nested workspace blocks');
+          }
+          instance.children = (block.children || []).map(child => clean(child, depth + 1));
+        }
+        return instance;
+      }
+
+      return value.map(block => clean(block));
+    }
+
     function importStudentSaveFile(event) {
       const file = event.target.files && event.target.files[0];
       if (!file) return;
+      if (file.size > 2 * 1024 * 1024) {
+        event.target.value = '';
+        showToast('That save file is too large. Choose a file smaller than 2 MB.', 'warn');
+        return;
+      }
       const reader = new FileReader();
       reader.onload = (e) => {
         try {
           const data = JSON.parse(e.target.result);
-          if (data.earnedStars && typeof data.earnedStars === 'object') {
-            earnedStars = data.earnedStars;
+          if (!data || data.app !== 'mBot2 Studio 3D') throw new Error('Invalid student save');
+          const importedBlocks = Array.isArray(data.workspaceBlocks) && data.workspaceBlocks.length > 0
+            ? sanitizeImportedWorkspaceBlocks(data.workspaceBlocks)
+            : null;
+          if (data.earnedStars && typeof data.earnedStars === 'object' && !Array.isArray(data.earnedStars)) {
+            earnedStars = Object.fromEntries(Object.entries(data.earnedStars)
+              .filter(([id, stars]) => /^(?:[1-9]|1[0-9]|2[0-6])$/.test(id) && Number.isInteger(stars) && stars >= 0 && stars <= 3));
             localStorage.setItem('mbot2_stars', JSON.stringify(earnedStars));
             updateStarBadges();
             renderChallengesGrid();
           }
           if (Array.isArray(data.practiceAttempts)) {
             practiceAttempts = data.practiceAttempts
-              .filter(attempt => attempt && typeof attempt.id === 'string' && typeof attempt.challengeTitle === 'string'
+              .filter(attempt => attempt && typeof attempt.id === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(attempt.id)
+                && typeof attempt.challengeTitle === 'string' && Number.isInteger(attempt.challengeId) && attempt.challengeId >= 1 && attempt.challengeId <= 26
                 && ['completed', 'abandoned', 'interrupted'].includes(attempt.status))
+              .map(attempt => ({
+                id: attempt.id,
+                assignmentId: UUID_PATTERN.test(attempt.assignmentId || '') ? attempt.assignmentId : null,
+                challengeId: attempt.challengeId,
+                challengeTitle: CHALLENGES.find(challenge => challenge.id === attempt.challengeId)?.title || `Challenge ${attempt.challengeId}`,
+                startedAt: typeof attempt.startedAt === 'string' && Number.isFinite(Date.parse(attempt.startedAt)) ? new Date(attempt.startedAt).toISOString() : null,
+                endedAt: typeof attempt.endedAt === 'string' && Number.isFinite(Date.parse(attempt.endedAt)) ? new Date(attempt.endedAt).toISOString() : null,
+                durationSec: Number.isInteger(attempt.durationSec) ? Math.max(0, Math.min(86400, attempt.durationSec)) : null,
+                stars: Number.isInteger(attempt.stars) ? Math.max(0, Math.min(3, attempt.stars)) : 0,
+                score: Number.isInteger(attempt.score) ? Math.max(0, Math.min(100000, attempt.score)) : null,
+                status: attempt.status
+              }))
               .slice(0, 500);
             localStorage.setItem(PRACTICE_ATTEMPTS_KEY, JSON.stringify(practiceAttempts));
           }
-          if (Array.isArray(data.workspaceBlocks) && data.workspaceBlocks.length > 0) {
-            workspaceBlocks = data.workspaceBlocks;
+          if (importedBlocks) {
+            workspaceBlocks = importedBlocks;
             renderWorkspaceBlocks();
           }
           showToast('⬆️ Student progress & mBlock script restored!', 'success');

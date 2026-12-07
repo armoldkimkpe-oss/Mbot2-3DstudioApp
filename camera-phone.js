@@ -50,6 +50,8 @@
     preview.srcObject = null;
     setLive(false);
     connectButton.disabled = false;
+    slotSelect.disabled = false;
+    codeInput.disabled = false;
     stopButton.disabled = true;
     if (message) setStatus(message);
   }
@@ -80,6 +82,8 @@
     }
 
     connectButton.disabled = true;
+    slotSelect.disabled = true;
+    codeInput.disabled = true;
     setStatus('Requesting camera permission…');
     try {
       stream = await navigator.mediaDevices.getUserMedia({

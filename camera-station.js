@@ -57,7 +57,7 @@
       ...detail
     };
     if (window.opener && !window.opener.closed) {
-      window.opener.postMessage(message, '*');
+      window.opener.postMessage(message, window.location.origin);
     }
     if (channel) channel.postMessage(message);
   }
@@ -99,6 +99,7 @@
   }
 
   window.addEventListener('message', event => {
+    if (event.origin !== window.location.origin) return;
     if (window.opener && event.source !== window.opener) return;
     acceptMessage(event.data);
   });

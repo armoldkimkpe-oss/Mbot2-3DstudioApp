@@ -1,11 +1,20 @@
 import { createClient } from '@supabase/supabase-js';
+import { practiceAttemptsStorageKey } from './src/practice-attempt-storage.mjs';
 
 const app = document.querySelector('#app');
 const accountLabel = document.querySelector('#account-label');
 const signOutButton = document.querySelector('#signout');
 const studentRoute = new URLSearchParams(location.search).has('join') || new URLSearchParams(location.hash.slice(1)).has('join');
-const attemptsKey = 'mbot2_practice_attempts_v1';
 const studentContextKey = 'mbot2_student_class_context_v1';
+const authReturnTo = (() => {
+  const requested = new URLSearchParams(location.search).get('returnTo');
+  if (!requested) return null;
+  try {
+    const url = new URL(requested, location.origin);
+    if (url.origin !== location.origin || !/\/(?:index|upgrade2)\.html$/.test(url.pathname)) return null;
+    return `${url.pathname}${url.search}${url.hash}`;
+  } catch { return null; }
+})();
 const challengeNames = [
   'Encoder Straight 50cm','Reverse Parking Bay','90° Gyro Right Corner','Left U-Turn Return','CyberPi Light & Sound','Repeat Loop Patrol',
   'Precision 100cm Sprint','Precision 160cm Mark','Ultrasonic Wall Stop','Single Barrier Bypass','Chicane Slalom','Autonomous Bumper',
@@ -139,6 +148,10 @@ async function joinClass(event) {
 
 async function onUserChanged(user) {
   currentUser = user;
+  if (user && authReturnTo) {
+    window.location.replace(authReturnTo);
+    return;
+  }
   const request = ++pageRequest;
   if (!user) {
     accountLabel.textContent = '';
@@ -238,14 +251,12 @@ async function openTeacherClass(classId) {
   currentClass = teacherClasses.find(item => item.id === classId);
   if (!currentClass) return;
   frame('<div class="panel">Loading classroom work…</div>', currentClass.name, 'Loading assignments, learners, and student practice.');
-  const [assignmentResult, memberResult, submissionResult, textResult] = await Promise.all([
+  const [assignmentResult, memberResult] = await Promise.all([
     supabase.from('assignments').select('id,class_id,title,description,due_at,status,simulator_challenge_id,created_at').eq('class_id', classId).order('created_at', { ascending: false }),
-    supabase.from('class_members').select('id,class_id,display_name,student_id,created_at').eq('class_id', classId).order('created_at', { ascending: true }),
-    supabase.from('assignment_submissions').select('id,assignment_id,student_id,simulator_attempt_id,challenge_id,challenge_title,attempt_status,duration_sec,stars,score,started_at,ended_at,student_note,coach_feedback,reviewed_at,created_at').order('created_at', { ascending: false }),
-    supabase.from('assignment_text_submissions').select('id,assignment_id,student_id,response_text,coach_feedback,reviewed_at,created_at').order('created_at', { ascending: false })
+    supabase.from('class_members').select('id,class_id,display_name,student_id,created_at').eq('class_id', classId).order('created_at', { ascending: true })
   ]);
   if (request !== pageRequest) return;
-  const errors = [assignmentResult.error, memberResult.error, submissionResult.error, textResult.error].filter(Boolean);
+  const errors = [assignmentResult.error, memberResult.error].filter(Boolean);
   if (errors.length) {
     frame(`<div class="notice error" role="alert">Some classroom details could not load: ${escapeHtml(errors.map(error => error.message).join('; '))}</div><button id="retry-class" class="button primary" type="button">Reload classroom</button>`, currentClass.name, 'The class was found, but some details need to be refreshed.');
     document.querySelector('#retry-class').addEventListener('click', () => openTeacherClass(classId));
@@ -253,9 +264,24 @@ async function openTeacherClass(classId) {
   }
   currentAssignments = assignmentResult.data || [];
   currentMembers = memberResult.data || [];
-  const assignmentIds = new Set(currentAssignments.map(item => item.id));
-  currentSubmissions = (submissionResult.data || []).filter(row => assignmentIds.has(row.assignment_id));
-  currentClass.textSubmissions = (textResult.data || []).filter(row => assignmentIds.has(row.assignment_id));
+  const assignmentIds = currentAssignments.map(item => item.id);
+  currentSubmissions = [];
+  for (let offset = 0; assignmentIds.length; offset += 500) {
+    const result = await supabase.from('assignment_submissions')
+      .select('id,assignment_id,student_id,simulator_attempt_id,challenge_id,challenge_title,attempt_status,duration_sec,stars,score,started_at,ended_at,student_note,coach_feedback,reviewed_at,created_at')
+      .in('assignment_id', assignmentIds)
+      .order('created_at', { ascending: false })
+      .range(offset, offset + 499);
+    if (request !== pageRequest) return;
+    if (result.error) {
+      frame(`<div class="notice error" role="alert">Student practice could not load: ${escapeHtml(result.error.message)}</div><button id="retry-class" class="button primary" type="button">Reload classroom</button>`, currentClass.name, 'The class was found, but student practice needs to be refreshed.');
+      document.querySelector('#retry-class').addEventListener('click', () => openTeacherClass(classId));
+      return;
+    }
+    const rows = result.data || [];
+    currentSubmissions.push(...rows);
+    if (rows.length < 500) break;
+  }
   renderTeacherWorkspace();
 }
 
@@ -264,19 +290,32 @@ function renderTeacherWorkspace(message = '') {
   const assignmentMarkup = currentAssignments.length ? currentAssignments.map(item => {
     const challenge = challengeNames.find(value => value.id === item.simulator_challenge_id);
     const attempts = currentSubmissions.filter(row => row.assignment_id === item.id);
-    const written = (currentClass.textSubmissions || []).filter(row => row.assignment_id === item.id);
-    return `<article class="assignment"><div class="row wrap"><div><span class="badge ${item.status === 'published' ? 'green' : 'amber'}">${item.status === 'published' ? 'Assigned' : 'Draft'}</span><h3 style="margin-top:8px">${escapeHtml(item.title)}</h3><p class="muted">${escapeHtml(challenge?.title || 'No simulator challenge selected')} · ${attempts.length} practice attempts · ${written.length} written responses</p></div><button class="button small" data-toggle-assignment="${escapeHtml(item.id)}" data-next-status="${item.status === 'published' ? 'draft' : 'published'}" type="button">${item.status === 'published' ? 'Pause assignment' : 'Assign to students'}</button></div>${item.description ? `<p class="muted">${escapeHtml(item.description)}</p>` : ''}<div class="list">${attempts.map(row => renderReviewCard(row)).join('')}${written.map(row => renderWrittenReviewCard(row)).join('')}</div></article>`;
+    return `<article class="assignment"><div class="row wrap"><div><span class="badge ${item.status === 'published' ? 'green' : 'amber'}">${item.status === 'published' ? 'Assigned' : 'Paused'}</span><h3 style="margin-top:8px">${escapeHtml(item.title)}</h3><p class="muted">${escapeHtml(challenge?.title || 'No simulator challenge selected')} · ${attempts.length} practice attempts</p></div><button class="button small" data-toggle-assignment="${escapeHtml(item.id)}" data-next-status="${item.status === 'published' ? 'draft' : 'published'}" type="button">${item.status === 'published' ? 'Pause assignment' : 'Assign to students'}</button></div>${item.description ? `<p class="muted">${escapeHtml(item.description)}</p>` : ''}<div class="list">${attempts.map(row => renderReviewCard(row)).join('')}</div></article>`;
   }).join('') : '<div class="empty">No assignments yet. Create one challenge below to start your first practice loop.</div>';
   const memberMarkup = currentMembers.length ? `<div class="grid">${currentMembers.map(member => `<div class="card"><strong>${escapeHtml(member.display_name)}</strong><p class="muted">${member.student_id ? 'Joined with class code' : 'Teacher-added learner'}</p></div>`).join('')}</div>` : '<div class="empty">Students appear here after they join with the class code.</div>';
-  frame(`<div class="row wrap"><div class="row wrap"><label class="field">Your classrooms<select id="class-switch">${classOptions}</select></label><span class="badge">${escapeHtml(currentClass.grade_label || 'Class')}</span></div></div>
+  frame(`<div class="row wrap"><div class="row wrap"><label class="field">Your classrooms<select id="class-switch">${classOptions}</select></label><span class="badge">${escapeHtml(currentClass.grade_label || 'Class')}</span></div><button id="refresh-class" class="button small" type="button">Refresh classroom</button></div>
     ${message ? `<div class="notice error" role="alert">${escapeHtml(message)}</div>` : ''}
-    <div class="panel stack"><div><p class="eyebrow">Student join code</p><h2>Invite your class</h2><p class="muted">Students use this code on their own device. Ask them to choose a classroom pseudonym.</p></div><div class="row wrap"><code class="code">${escapeHtml(currentClass.join_code || 'Code unavailable')}</code><a class="button small" href="./classroom-workspace.html?join=1#join=${encodeURIComponent(currentClass.join_code || '')}">Open student join page</a></div></div>
+    <div class="panel stack"><div><p class="eyebrow">Student join code</p><h2>Invite your class</h2><p class="muted">Students use this code on their own device. Ask them to choose a classroom pseudonym.</p></div><div class="row wrap"><code class="code">${escapeHtml(currentClass.join_code || 'Code unavailable')}</code><button class="button small" id="copy-class-invite" type="button">Copy student invite link</button></div></div>
     <div class="stats"><div class="stat"><strong>${currentMembers.length}</strong><span>learners in this class</span></div><div class="stat"><strong>${currentAssignments.filter(item => item.status === 'published').length}</strong><span>assigned challenges</span></div><div class="stat"><strong>${currentSubmissions.length}</strong><span>practice attempts</span></div><div class="stat"><strong>${currentSubmissions.filter(item => item.reviewed_at).length}</strong><span>attempts reviewed</span></div></div>
     <section class="stack"><div class="row wrap"><div><p class="eyebrow">Practice cycle</p><h2>Assignments and coach review</h2></div></div><div class="list">${assignmentMarkup}</div></section>
     <section class="stack"><div><p class="eyebrow">Step 1</p><h2>Assign a simulator challenge</h2><p class="muted">Choose one challenge and tell students what to test. It appears in their class as soon as it is assigned.</p></div><form id="assignment-form" class="panel form grid"><label class="field">Assignment name<input name="title" required maxlength="120" placeholder="For example: Navigate the slalom"></label><label class="field">Simulator challenge<select name="challengeId" required>${challengeNames.map(challenge => `<option value="${challenge.id}">${challenge.id}. ${escapeHtml(challenge.title)}</option>`).join('')}</select></label><label class="field">What should students focus on?<textarea name="description" maxlength="2000" placeholder="Give a goal, a constraint, or a question to reflect on."></textarea></label><label class="field">Due date (optional)<input name="dueAt" type="date"></label><button class="button primary" type="submit">Assign challenge</button></form></section>
     <section class="stack"><div><p class="eyebrow">Class roster</p><h2>Students</h2></div>${memberMarkup}</section>
     <div class="notice">Student scores are practice evidence from the simulator. Use the student’s run and your feedback to choose what they should try next.</div>`, currentClass.name, `Welcome, ${teacherDisplayName || 'coach'}. Assign a challenge, review each run, and help students choose a next step.`);
   document.querySelector('#class-switch').addEventListener('change', event => openTeacherClass(event.target.value));
+  document.querySelector('#refresh-class').addEventListener('click', event => {
+    event.currentTarget.disabled = true;
+    openTeacherClass(currentClass.id);
+  });
+  document.querySelector('#copy-class-invite').addEventListener('click', async () => {
+    const inviteUrl = new URL('./classroom-workspace.html?join=1', location.href);
+    inviteUrl.hash = `join=${encodeURIComponent(currentClass.join_code || '')}`;
+    try {
+      await navigator.clipboard.writeText(inviteUrl.href);
+      showMessage('Student invite link copied. Share it privately; students should open it on their own device.');
+    } catch {
+      showMessage(`Share this class code with students: ${currentClass.join_code || 'Code unavailable'}`, 'notice');
+    }
+  });
   document.querySelector('#assignment-form').addEventListener('submit', createAssignment);
   document.querySelectorAll('[data-toggle-assignment]').forEach(button => button.addEventListener('click', () => toggleAssignment(button)));
   document.querySelectorAll('[data-save-feedback]').forEach(button => button.addEventListener('click', () => saveFeedback(button)));
@@ -285,11 +324,6 @@ function renderTeacherWorkspace(message = '') {
 function renderReviewCard(row) {
   const learner = currentMembers.find(member => member.student_id === row.student_id)?.display_name || 'Student';
   return `<div class="card stack"><div class="row wrap"><div><strong>${escapeHtml(learner)} · ${escapeHtml(row.challenge_title)}</strong><p class="muted">${escapeHtml(row.attempt_status)} · ${row.duration_sec ?? '—'} seconds · ${row.stars ?? 0} stars${row.score == null ? '' : ` · score ${row.score}`}</p></div><span class="badge ${row.reviewed_at ? 'green' : 'amber'}">${row.reviewed_at ? 'Reviewed' : 'Needs your review'}</span></div>${row.student_note ? `<p class="muted"><strong>Student reflection:</strong> ${escapeHtml(row.student_note)}</p>` : '<p class="muted">No reflection added.</p>'}${row.coach_feedback ? `<div class="feedback"><strong>Your feedback:</strong> ${escapeHtml(row.coach_feedback)}</div>` : ''}<label class="field">Feedback for the student<textarea data-feedback-for="${escapeHtml(row.id)}" maxlength="4000" placeholder="Name one thing that worked and one thing to try next.">${escapeHtml(row.coach_feedback || '')}</textarea></label><button class="button small primary" data-save-feedback="${escapeHtml(row.id)}" type="button">Save feedback</button></div>`;
-}
-
-function renderWrittenReviewCard(row) {
-  const learner = currentMembers.find(member => member.student_id === row.student_id)?.display_name || 'Student';
-  return `<div class="card stack"><strong>${escapeHtml(learner)} · Student reflection</strong><p class="muted">${escapeHtml(row.response_text)}</p>${row.coach_feedback ? `<div class="feedback">${escapeHtml(row.coach_feedback)}</div>` : ''}<label class="field">Feedback<textarea data-written-feedback="${escapeHtml(row.id)}" maxlength="4000">${escapeHtml(row.coach_feedback || '')}</textarea></label><button class="button small" data-save-written="${escapeHtml(row.id)}" type="button">Save written feedback</button></div>`;
 }
 
 async function createAssignment(event) {
@@ -316,15 +350,8 @@ async function toggleAssignment(button) {
 async function saveFeedback(button) {
   const submissionId = button.dataset.saveFeedback;
   const feedback = document.querySelector(`[data-feedback-for="${CSS.escape(submissionId)}"]`).value.trim();
+  if (!feedback) return showMessage('Add feedback before marking this practice run as reviewed.', 'notice error');
   const result = await supabase.from('assignment_submissions').update({ coach_feedback: feedback, reviewed_at: new Date().toISOString(), reviewed_by: currentUser.id }).eq('id', submissionId);
-  if (result.error) return showMessage(result.error.message, 'notice error');
-  await openTeacherClass(currentClass.id);
-}
-
-async function saveWrittenFeedback(button) {
-  const id = button.dataset.saveWritten;
-  const feedback = document.querySelector(`[data-written-feedback="${CSS.escape(id)}"]`).value.trim();
-  const result = await supabase.from('assignment_text_submissions').update({ coach_feedback: feedback, reviewed_at: new Date().toISOString(), reviewed_by: currentUser.id }).eq('id', id);
   if (result.error) return showMessage(result.error.message, 'notice error');
   await openTeacherClass(currentClass.id);
 }
@@ -334,7 +361,7 @@ async function showStudentWorkspace() {
   const request = ++pageRequest;
   frame('<div class="panel">Loading your assignments…</div>', `Hello, ${studentClass.learnerLabel || 'student'}`, studentClass.name);
   try {
-    const assignmentsResult = await supabase.from('assignments').select('id,title,description,due_at,simulator_challenge_id,status').eq('class_id', studentClass.id).eq('status', 'published').order('due_at', { ascending: true });
+    const assignmentsResult = await supabase.from('assignments').select('id,title,description,due_at,simulator_challenge_id,status').eq('class_id', studentClass.id).order('due_at', { ascending: true });
     if (assignmentsResult.error) throw assignmentsResult.error;
     const data = assignmentsResult.data || [];
     const ids = data.map(item => item.id);
@@ -353,8 +380,11 @@ async function showStudentWorkspace() {
 }
 
 function getLocalAttempts() {
+  const studentId = currentUser?.id;
+  const storageKey = practiceAttemptsStorageKey(studentId);
+  if (!storageKey) return [];
   try {
-    const saved = JSON.parse(localStorage.getItem(attemptsKey) || '[]');
+    const saved = JSON.parse(localStorage.getItem(storageKey) || '[]');
     return Array.isArray(saved) ? saved.filter(item => item && typeof item.id === 'string') : [];
   } catch { return []; }
 }
@@ -362,14 +392,15 @@ function getLocalAttempts() {
 function renderStudentWorkspace() {
   const attempts = getLocalAttempts();
   const content = studentAssignments.length ? studentAssignments.map(assignment => {
+    const acceptingWork = assignment.status === 'published';
     const challenge = challengeNames.find(item => item.id === assignment.simulator_challenge_id);
     const submissions = studentSubmissions.filter(item => item.assignment_id === assignment.id);
     const submittedIds = new Set(submissions.map(item => item.simulator_attempt_id));
     const pending = attempts.filter(item => item.assignmentId === assignment.id && Number(item.challengeId) === assignment.simulator_challenge_id && ['completed','abandoned','interrupted'].includes(item.status) && !submittedIds.has(item.id));
-    const runLink = challenge ? `<a class="button primary" href="./upgrade2.html?challenge=${assignment.simulator_challenge_id}&assignment=${encodeURIComponent(assignment.id)}" target="_blank" rel="noopener">Open ${escapeHtml(challenge.title)}</a>` : '';
-    const submit = pending.length ? `<label class="field">What did you test or change? (optional)<textarea data-note-for="${escapeHtml(assignment.id)}" maxlength="2000" placeholder="Tell your coach what you tried."></textarea></label><button class="button small primary" type="button" data-submit-assignment="${escapeHtml(assignment.id)}">Send ${pending.length} attempt${pending.length === 1 ? '' : 's'} to coach</button>` : '';
+    const runLink = challenge && acceptingWork ? `<a class="button primary" href="./upgrade2.html?challenge=${assignment.simulator_challenge_id}&assignment=${encodeURIComponent(assignment.id)}&student=${encodeURIComponent(currentUser.id)}" target="_blank" rel="noopener">Open ${escapeHtml(challenge.title)}</a>` : '';
+    const submit = acceptingWork && pending.length ? `<label class="field">What did you test or change? (optional)<textarea data-note-for="${escapeHtml(assignment.id)}" maxlength="2000" placeholder="Tell your coach what you tried."></textarea></label><button class="button small primary" type="button" data-submit-assignment="${escapeHtml(assignment.id)}">Send ${pending.length} attempt${pending.length === 1 ? '' : 's'} to coach</button>` : '';
     const evidence = submissions.map(row => `<div class="card"><div class="row wrap"><strong>${escapeHtml(row.challenge_title)}</strong><span class="badge ${row.reviewed_at ? 'green' : 'amber'}">${row.reviewed_at ? 'Coach reviewed' : 'Sent to coach'}</span></div><p class="muted">${escapeHtml(row.attempt_status)} · ${row.duration_sec ?? '—'} seconds · ${row.stars} stars${row.score == null ? '' : ` · score ${row.score}`}</p>${row.student_note ? `<p class="muted">Your note: ${escapeHtml(row.student_note)}</p>` : ''}${row.coach_feedback ? `<div class="feedback"><strong>Coach feedback:</strong> ${escapeHtml(row.coach_feedback)}</div>` : ''}</div>`).join('');
-    return `<article class="assignment"><div class="row wrap"><div><span class="badge green">Assigned</span><h2 style="margin-top:9px">${escapeHtml(assignment.title)}</h2><p class="muted">${escapeHtml(challenge?.title || 'Your teacher has not chosen a simulator challenge yet.')}${assignment.due_at ? ` · Due ${escapeHtml(new Date(`${assignment.due_at}T00:00:00`).toLocaleDateString())}` : ''}</p></div>${runLink}</div>${assignment.description ? `<p class="muted">${escapeHtml(assignment.description)}</p>` : ''}${submit}${evidence ? `<div class="list">${evidence}</div>` : ''}</article>`;
+    return `<article class="assignment"><div class="row wrap"><div><span class="badge ${acceptingWork ? 'green' : 'amber'}">${acceptingWork ? 'Assigned' : 'Paused'}</span><h2 style="margin-top:9px">${escapeHtml(assignment.title)}</h2><p class="muted">${escapeHtml(challenge?.title || 'Your teacher has not chosen a simulator challenge yet.')}${assignment.due_at ? ` · Due ${escapeHtml(new Date(`${assignment.due_at}T00:00:00`).toLocaleDateString())}` : ''}</p></div>${runLink}</div>${assignment.description ? `<p class="muted">${escapeHtml(assignment.description)}</p>` : ''}${acceptingWork ? submit : '<p class="muted">This assignment is paused. You can still see your submitted work and coach feedback.</p>'}${evidence ? `<div class="list">${evidence}</div>` : ''}</article>`;
   }).join('') : '<div class="empty">Your teacher has not assigned a challenge yet. Check back later.</div>';
   frame(`<div class="row wrap"><div><span class="badge">${escapeHtml(studentClass.name)}</span><p class="muted">Your work is saved after you send it to your teacher or coach.</p></div><button id="leave-student" class="button small" type="button">Leave this device</button></div><div class="list">${content}</div>`, `Hello, ${studentClass.learnerLabel || 'student'}`, 'Choose an assignment, practice in the simulator, then send your run to your coach.');
   document.querySelector('#leave-student').addEventListener('click', async () => {
@@ -428,7 +459,9 @@ async function signOut() {
 
 signOutButton.addEventListener('click', signOut);
 window.addEventListener('focus', () => {
-  if (studentRoute && studentClass && !document.hidden) showStudentWorkspace();
+  if (document.hidden) return;
+  if (studentRoute && studentClass) showStudentWorkspace();
+  else if (!studentRoute && currentUser && currentClass) openTeacherClass(currentClass.id);
 });
 
 if (!env.VITE_SUPABASE_URL || !env.VITE_SUPABASE_ANON_KEY) {

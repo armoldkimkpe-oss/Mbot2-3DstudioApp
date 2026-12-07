@@ -18,7 +18,7 @@ The first release proves one repeatable practice session from assignment through
 ## Connect a Supabase project
 
 1. Create a Supabase project for the pilot.
-2. Apply every SQL migration in `supabase/migrations/` in filename order. The migrations build on one another; applying only the first migration will leave later classroom features unavailable. With the Supabase CLI, link the project and run `supabase db push`. In the SQL Editor, run each migration file in ascending filename order, from `20261204170000_classroom_pilot.sql` through `20261206191449_student_assignment_responses.sql`.
+2. Apply every SQL migration in `supabase/migrations/` in filename order. The migrations build on one another; applying only the first migration will leave later classroom features unavailable. With the Supabase CLI, link the project and run `supabase db push`. In the SQL Editor, run each migration file in ascending filename order, from `20261204170000_classroom_pilot.sql` through `20261207100000_classroom_history_and_review_checks.sql`.
 3. In Authentication settings, enable email/password sign-in and configure the allowed redirect URL for your local or deployed classroom page. For real teacher onboarding, configure a production SMTP provider; Supabase's default email service is restricted.
 4. Copy `.env.example` to `.env.local`. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` from the project's API settings. A publishable/anon key is intended for browser use; **never** use a `service_role` or secret key here.
 5. Restart the dev server after changing environment values, then run:
@@ -29,33 +29,33 @@ The first release proves one repeatable practice session from assignment through
 
 6. Create a teacher account, confirm its email if requested, sign in, and create a class. Add classroom-approved pseudonymous labels rather than unnecessary student personal information.
 
-Without both environment values, the page stays in demo mode and does not contact Supabase. `npm run classroom:build` builds a deployable multi-page site into `classroom-dist/`, including the teacher workspace, student entry page, both simulator pages, camera pages, simulator CSS, and local CAD assets. Configure the same environment variables and authentication redirect URLs in the eventual hosting provider.
+Both environment values are required. If either is missing, the page shows a setup error and cannot sign in or save classroom data. `npm start` builds the simulator CSS and starts the classroom development server. `npm run build` builds a deployable multi-page site into `classroom-dist/`, including the teacher workspace, student entry page, both simulator pages, camera pages, simulator CSS, and local CAD assets. `npm run classroom:build` is an alias for the same production build. Configure the same environment values and authentication redirect URLs in the eventual hosting provider.
 
 ## Enable student class-code enrollment
 
 1. In Supabase Authentication settings, enable anonymous sign-ins.
 2. This migration is included in the ordered migration setup above; if you applied only the first migration, run `supabase/migrations/20261204194000_student_class_join.sql` next, then continue applying the remaining migrations in order.
-3. Restart the classroom dev server. Teachers can copy a join link from a class card; students open it on their own device and choose a classroom pseudonym.
+3. Restart the classroom dev server. Teachers can copy a join link from the classroom page; students open it on their own device and choose a classroom pseudonym.
 4. The link allows anyone who has it to enroll in that class. Share it privately and rotate the code if it is exposed. Students can join, appear in the teacher roster, view published assignments, and see their classmates' roster labels.
 5. Student sessions are anonymous and tied to the browser. The student workspace remembers the joined class on that browser. Clearing browser data or switching devices loses that session; the student can join again with a current class link or code.
 
 ## Publish assignments for students
 
-1. In the teacher workspace, create an assignment as usual, then use **Publish** in its row. Use **Unpublish** to hide it from students and return it to draft.
-2. Students who have joined the class can now view published assignments for that class.
-3. Students can send a written response or question for any published assignment. For simulator assignments, they can also open the linked mission, return to the student workspace, and submit saved attempts. Coaches can review either type of work and reply with feedback from the assignment row.
-4. The teacher's Practice evidence page reads `assignment_submissions` through Supabase and relies on its teacher row-level-security policy. Its CSV uses the migrated simulator result, zone event, robot inspection, student reflection, and coach feedback fields. It does not combine data across classes or create inferred skill scores.
+1. In the teacher workspace, create an assignment and use **Assign challenge** to publish it immediately. Use **Pause assignment** to stop new student runs, or **Assign to students** to publish it again.
+2. Students who have joined the class can view active assignments, open the linked simulator mission, and submit saved attempts. Runs are stored in that student's browser until they are submitted.
+3. Coaches review submitted simulator attempts in the classroom page and save written feedback. Students can see their submitted runs and feedback. Paused assignments remain visible to learners who have already submitted work; they cannot launch or submit new runs while paused.
+4. Written assignment responses, CSV exports, and a separate practice-evidence page are not part of the current classroom interface. The simulator's scores are student-reported practice evidence, not independently verified competition results.
 
 ## Link assignments to simulator missions
 
 1. This migration is included in the ordered migration setup above. If you are upgrading an existing project, apply it after the class and assignment migrations, then continue with all later migrations in order.
 2. When creating an assignment, optionally select one of the existing 26 simulator activities.
-3. After the assignment is published, students can open that mission in either `index.html` or `upgrade2.html`. Simulator attempts are saved in that browser until the student returns to the classroom page and submits them. Competition-pack zone scoring and robot inspection evidence are also student-reported practice records; coaches should verify physical measurements themselves.
+3. Students launch the selected mission from their assignment. Both simulator pages require a Supabase session; an unauthenticated user is sent to the classroom sign-in page and returned to the simulator afterward. Practice runs are stored under the signed-in student's browser key until they submit them. Competition-pack zone scoring and robot inspection evidence are also student-reported practice records; coaches should verify physical measurements themselves.
 4. For pack-based simulator practice, attach a reviewed square field pack to MakeX mission 21–26. In that supported setup, typed barriers become fixed obstacles and linked zone events score once when the robot center enters the named zone. Pack layouts, object handling, and manual scoring outside that subset remain reference-only.
 
 ## Competition packs and reviewer access
 
-The later migrations add coach-created competition-pack drafts, a developer review queue, approved pack assignment snapshots, and pack-specific zone practice scoring. Pack review is restricted to accounts explicitly added to `public.competition_pack_reviewers`; see [supabase/REVIEWER_ACCESS.md](supabase/REVIEWER_ACCESS.md) for granting or revoking that access. Review approval records a review decision and does not certify official rules or publish a pack automatically.
+The later migrations add coach-created competition-pack drafts, a developer review queue, approved pack assignment snapshots, and pack-specific zone practice scoring. The reviewer queue is database-only; the current classroom interface does not include a reviewer panel. Pack approval records a review decision and does not certify official rules or publish a pack automatically.
 
 ## Before using real student data
 
