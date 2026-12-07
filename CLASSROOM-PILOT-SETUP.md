@@ -1,11 +1,11 @@
 # Classroom pilot setup
 
-The classroom page has a Supabase-backed teacher pilot path. It supports teacher email/password accounts, private classes, pseudonymous learner labels, draft and published assignments, anonymous student class-code enrollment, student assignment viewing, written assignment responses, simulator practice submissions, and coach feedback. Simulator attempts can include practice scores for linked competition-pack zones and a student-recorded physical robot inspection. These records are practice evidence, not independently verified competition results. Automatic skill analytics, billing, school integrations, and hardware telemetry are not implemented.
+The classroom workspace is built around the first release goal in `project defence.txt`: a coach assigns one robotics challenge, a student programs and runs it in the simulator, the run is saved to Supabase, and the coach reviews it with feedback. Teacher accounts, classrooms, assignments, student memberships, practice attempts, and feedback use Supabase. Student access uses a private class code and a classroom pseudonym.
 
 ## Run the classroom and advanced simulator in Chrome
 
 1. From the project folder, run `npm install` once, then `npm start`. Leave that terminal running while using the workspace; closing the server makes Chrome report that the site cannot be reached.
-2. Open `http://localhost:5173/classroom-prototype.html` for the teacher and coach workspace.
+2. Open `http://localhost:5173/classroom-workspace.html` for the teacher and coach workspace.
 3. Open `http://localhost:5173/student.html` for the student workspace. Students join with a class link or code; their joined class returns on this browser after refresh.
 4. Open `http://localhost:5173/upgrade2.html` for the advanced simulator. Select **Challenges** to see the 2026 MakeX division setup.
 5. Serve the pages over localhost instead of opening the HTML files directly. The advanced simulator bundles Three.js 0.160.0 locally, and its module scripts need an HTTP origin.
@@ -13,7 +13,7 @@ The classroom page has a Supabase-backed teacher pilot path. It supports teacher
 
 ## First release goal
 
-The primary learner is a student practicing for a robotics competition; a teacher or coach sets the task and reviews the work. A successful session lets the coach publish a mission, the student submit written work or run a block program and submit the saved attempt, and the coach review the result and leave feedback. The project includes 2026 guides for Starter Signal Rise V1.2, Spark Smart Terra V1.0-2, Inspire Code Courier V1.2, Challenge Storm Breaker V1.1, and Explorer Strategy Front V1.1. The advanced simulator now offers rulebook setup profiles for divisions whose field and match details could be verified from extractable guide text. It displays the supplied source filename and season. This is a setup reference: mission layouts, prop interactions, official judging, and official competition scoring are not implemented. The Spark guide is image-based and remains unavailable as an applied setup until its values are visually verified. The six built-in MakeX activities remain simplified skill-practice templates.
+The first release proves one repeatable practice session from assignment through coach feedback. The simulator supports 20 robotics skill challenges and 6 simplified MakeX practice activities. Their results are practice evidence; they are not official competition scores. A specific competition season and rule set can be selected for future work, as the defence document requests.
 
 ## Connect a Supabase project
 

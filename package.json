@@ -4,10 +4,10 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "start": "vite --config classroom.vite.config.js --configLoader native --port 5173 --open /classroom-prototype.html",
+    "start": "vite --config classroom.vite.config.js --configLoader native --port 5173 --open /classroom-workspace.html",
     "dev": "tailwindcss -i ./src/input.css -o ./dist/output.css --watch=always",
     "build": "tailwindcss -i ./src/input.css -o ./dist/output.css --minify",
-    "classroom:dev": "vite --config classroom.vite.config.js --configLoader native --open /classroom-prototype.html",
+    "classroom:dev": "vite --config classroom.vite.config.js --configLoader native --open /classroom-workspace.html",
     "classroom:build": "tailwindcss -i ./src/input.css -o ./dist/output.css --minify && node scripts/prepare-classroom-build.js && vite build --config classroom.vite.config.js --configLoader native"
   },
   "keywords": [],
