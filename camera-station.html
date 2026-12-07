@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>mBot2 Camera Station</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: Inter, "Segoe UI", sans-serif;
+      background: #0b1220;
+      color: #f1f5f9;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; background: #0b1220; }
+    button, select { font: inherit; }
+    button, select {
+      min-height: 40px;
+      border: 1px solid #334155;
+      border-radius: 9px;
+      background: #111c30;
+      color: #f1f5f9;
+      padding: 8px 11px;
+    }
+    button { cursor: pointer; font-weight: 700; }
+    button:hover:not(:disabled) { border-color: #22d3ee; background: #172640; }
+    button:disabled { opacity: .48; cursor: not-allowed; }
+    button:focus-visible, select:focus-visible { outline: 2px solid #67e8f9; outline-offset: 2px; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      padding: 14px clamp(14px, 3vw, 32px);
+      border-bottom: 1px solid #243554;
+      background: #111a2b;
+    }
+    h1 { margin: 0; font-size: clamp(18px, 3vw, 24px); }
+    .subtitle { margin: 4px 0 0; color: #a7b6cb; font-size: 13px; }
+    #link-status { color: #a7b6cb; font-size: 12px; text-align: right; }
+    main { width: min(1400px, 100%); margin: 0 auto; padding: 18px clamp(12px, 2.5vw, 28px) 28px; }
+    .camera-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .camera-panel { min-width: 0; border: 1px solid #243554; border-radius: 14px; background: #111a2b; overflow: hidden; }
+    .panel-heading { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid #243554; }
+    h2 { margin: 0; font-size: 15px; }
+    .camera-status { color: #a7b6cb; font-size: 11px; text-align: right; }
+    .camera-preview { position: relative; width: 100%; aspect-ratio: 4 / 3; background: #050a12; }
+    video, canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+    video { object-fit: contain; }
+    canvas { pointer-events: auto; }
+    .camera-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 8px; padding: 12px; }
+    .camera-controls select { min-width: 0; }
+    .phone-button { font-size: 12px; }
+    .setup {
+      display: grid;
+      grid-template-columns: minmax(0, 1.2fr) minmax(250px, .8fr);
+      gap: 16px;
+      margin-top: 16px;
+    }
+    .setup-panel { border: 1px solid #243554; border-radius: 14px; background: #111a2b; padding: 14px; }
+    .setup-panel h2 { margin-bottom: 8px; }
+    .setup-panel p { margin: 8px 0; color: #cbd5e1; font-size: 13px; line-height: 1.5; }
+    .setup-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    #phone-pairing[hidden] { display: none; }
+    .pair-code { display: inline-block; margin: 4px 0; padding: 8px 10px; border: 1px solid #334155; border-radius: 8px; background: #080e19; color: #67e8f9; font: 700 16px ui-monospace, monospace; overflow-wrap: anywhere; }
+    .phone-qr { display: inline-flex; min-width: 156px; min-height: 156px; align-items: center; justify-content: center; margin: 4px 0; padding: 8px; border-radius: 10px; background: #fff; }
+    .phone-qr img, .phone-qr canvas { display: block; width: 140px; height: 140px; }
+    #phone-pairing-status { color: #fbbf24; font-weight: 700; }
+    .primary { background: #075985; border-color: #0891b2; }
+    .warn { color: #fcd34d; }
+    .good { color: #6ee7b7; }
+    .metric { font-variant-numeric: tabular-nums; color: #67e8f9; }
+    #tracking-status { font-weight: 700; color: #fbbf24; }
+    #height-status { color: #a7b6cb; }
+    @media (max-width: 760px) {
+      .camera-grid, .setup { grid-template-columns: 1fr; }
+      .camera-controls { grid-template-columns: minmax(0, 1fr) auto auto auto; }
+    }
+    @media (max-width: 440px) {
+      header { align-items: flex-start; flex-direction: column; }
+      #link-status { text-align: left; }
+      .camera-controls { grid-template-columns: 1fr 1fr; }
+      .camera-controls select { grid-column: 1 / -1; }
+      .phone-button { grid-column: 1 / -1; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>mBot2 Camera Station</h1>
+      <p class="subtitle">Camera previews and marker tracking run separately from the simulator.</p>
+    </div>
+    <div id="link-status">Connecting to simulator...</div>
+  </header>
+  <main>
+    <section class="camera-grid" aria-label="Camera feeds">
+      <article class="camera-panel">
+        <div class="panel-heading">
+          <h2>Camera A · Board tracking</h2>
+          <span id="camera-a-status" class="camera-status">Choose a camera</span>
+        </div>
+        <div class="camera-preview" id="preview-a">
+          <video id="video-a" autoplay muted playsinline></video>
+          <canvas id="overlay-a" aria-label="Board calibration and marker overlay"></canvas>
+        </div>
+        <div class="camera-controls">
+          <select id="source-a" aria-label="Camera A source"><option value="">Automatic camera</option></select>
+          <button type="button" id="start-a">Start A</button>
+          <button type="button" id="stop-a" disabled>Stop A</button>
+          <button type="button" id="phone-a" class="phone-button">Use phone</button>
+        </div>
+      </article>
+      <article class="camera-panel">
+        <div class="panel-heading">
+          <h2>Camera B · Extra view</h2>
+          <span id="camera-b-status" class="camera-status">Optional second camera</span>
+        </div>
+        <div class="camera-preview" id="preview-b">
+          <video id="video-b" autoplay muted playsinline></video>
+          <canvas id="overlay-b" aria-label="Secondary camera marker overlay"></canvas>
+        </div>
+        <div class="camera-controls">
+          <select id="source-b" aria-label="Camera B source"><option value="">Automatic camera</option></select>
+          <button type="button" id="start-b">Start B</button>
+          <button type="button" id="stop-b" disabled>Stop B</button>
+          <button type="button" id="phone-b" class="phone-button">Use phone</button>
+        </div>
+      </article>
+    </section>
+
+    <section class="setup">
+      <article class="setup-panel">
+        <h2>Set up board tracking</h2>
+        <p>Start Camera A above the play area. Click <strong>Calibrate Camera A</strong>, then click the board corners clockwise: top-left, top-right, bottom-right, bottom-left.</p>
+        <div class="setup-actions">
+          <button type="button" id="calibrate-a" class="primary" disabled>Calibrate Camera A</button>
+          <button type="button" id="clear-calibration" disabled>Clear calibration</button>
+        </div>
+        <p id="tracking-status">Waiting for Camera A.</p>
+        <p id="pose-readout" class="metric">Position: — · Heading: —</p>
+      </article>
+      <article class="setup-panel">
+        <h2>3D height</h2>
+        <p id="height-status">A second view is ready for future stereo calibration. Accurate height needs both cameras calibrated together; this preview alone does not estimate height.</p>
+        <p>For best results, keep both cameras fixed, overlapping, and aimed at the same board area. Processing sends pose measurements—not video—to the simulator.</p>
+      </article>
+    </section>
+    <section id="phone-pairing" class="setup-panel" aria-live="polite" hidden>
+      <h2>Pair a phone camera</h2>
+      <p>Scan the QR code with your phone to open <a id="phone-app-link" class="good" href="./camera-phone.html">the Camera Companion</a> with this station and Camera <span id="phone-target">A</span> preselected. Open the link over HTTPS, allow camera access, and tap Start camera.</p>
+      <div id="phone-qr" class="phone-qr" role="img" aria-label="Phone camera pairing QR code"></div>
+      <p id="phone-qr-status">If scanning is unavailable, open the Camera Companion and enter the code manually.</p>
+      <p>Station code: <code id="phone-station-code" class="pair-code">Connecting…</code></p>
+      <div class="setup-actions">
+        <button type="button" id="copy-phone-link">Copy phone page link</button>
+        <button type="button" id="copy-phone-code">Copy station code</button>
+      </div>
+      <p id="phone-pairing-status" role="status">Connecting to the pairing service…</p>
+      <p>PeerJS Cloud is used only to set up the connection. WebRTC sends video directly between devices; this version does not relay or record video. Network policies may prevent a direct connection.</p>
+    </section>
+  </main>
+  <script defer src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script type="module" src="./camera-station.js"></script>
+</body>
+</html>

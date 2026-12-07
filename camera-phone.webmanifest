@@ -1,0 +1,19 @@
+{
+  "name": "mBot2 Camera Companion",
+  "short_name": "mBot Camera",
+  "description": "Use a phone as a wireless camera for mBot2 Studio 3D.",
+  "start_url": "../camera-phone.html",
+  "scope": "../",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b1220",
+  "theme_color": "#0b1220",
+  "icons": [
+    {
+      "src": "../camera-app-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

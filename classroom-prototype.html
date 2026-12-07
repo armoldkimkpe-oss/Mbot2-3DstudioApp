@@ -1,0 +1,885 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101a2b">
+  <meta name="description" content="Interactive concept for an mBot2 Studio classroom workspace.">
+  <link rel="icon" href="data:,">
+  <title>mBot2 Studio · Classroom Workspace Prototype</title>
+  <style>
+    [hidden] { display: none !important; }
+    :root {
+      color-scheme: light;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-synthesis: none;
+      text-rendering: optimizeLegibility;
+      --navy: #101a2b;
+      --navy-soft: #17243a;
+      --ink: #172033;
+      --muted: #657187;
+      --line: #e3e8f0;
+      --paper: #ffffff;
+      --canvas: #f4f6fa;
+      --cyan: #0891b2;
+      --cyan-dark: #0e7490;
+      --cyan-pale: #e5f7fb;
+      --green: #148568;
+      --green-pale: #e8f7f1;
+      --amber: #a85f08;
+      --amber-pale: #fff4df;
+      --rose: #b94157;
+      --rose-pale: #fff0f2;
+      --shadow: 0 10px 28px rgba(20, 33, 55, .055);
+    }
+    * { box-sizing: border-box; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+    body { margin: 0; min-height: 100vh; background: var(--canvas); color: var(--ink); }
+    button, input, select { font: inherit; }
+    button { cursor: pointer; }
+    button:focus-visible, input:focus-visible, select:focus-visible {
+      outline: 3px solid rgba(8, 145, 178, .34);
+      outline-offset: 2px;
+    }
+    .app-shell { display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 100vh; }
+    .sidebar {
+      position: sticky;
+      top: 0;
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      overflow-y: auto;
+      padding: 22px 14px 16px;
+      background: var(--navy);
+      color: #d7e0ef;
+    }
+    .brand { display: flex; align-items: center; gap: 11px; padding: 0 10px 22px; }
+    .brand-mark {
+      display: grid;
+      width: 36px;
+      height: 36px;
+      place-items: center;
+      border: 1px solid rgba(103, 232, 249, .33);
+      border-radius: 11px;
+      background: linear-gradient(145deg, #0d7897, #133653);
+      color: #c9f8ff;
+    }
+    .brand-mark svg { width: 22px; height: 22px; }
+    .brand-name { color: #fff; font-size: 13px; font-weight: 850; letter-spacing: -.02em; }
+    .brand-caption { margin-top: 2px; color: #8fa0b8; font-size: 10px; }
+    .nav-label { padding: 10px 12px 7px; color: #75859d; font-size: 9px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
+    .nav-list { display: grid; gap: 4px; }
+    .nav-item {
+      display: flex;
+      width: 100%;
+      align-items: center;
+      gap: 11px;
+      border: 1px solid transparent;
+      border-radius: 10px;
+      background: transparent;
+      color: #abb9cc;
+      padding: 10px 11px;
+      text-align: left;
+      font-size: 12px;
+      font-weight: 650;
+      transition: background .16s ease, color .16s ease, border-color .16s ease;
+    }
+    .nav-item:hover { background: rgba(255,255,255,.055); color: #fff; }
+    .nav-item[aria-current="page"] { border-color: rgba(34, 211, 238, .16); background: rgba(8, 145, 178, .2); color: #e2fbff; }
+    .nav-icon { display: grid; width: 20px; place-items: center; color: #8fa8c4; font-size: 15px; }
+    .nav-item[aria-current="page"] .nav-icon { color: #67e8f9; }
+    .sidebar-spacer { min-height: 8px; flex: 1; }
+    .sidebar-note { margin: 14px 4px; border: 1px solid rgba(148, 163, 184, .14); border-radius: 12px; background: rgba(255,255,255,.035); padding: 12px; }
+    .sidebar-note strong { display: block; color: #dce8f6; font-size: 11px; }
+    .sidebar-note p { margin: 6px 0 0; color: #91a2ba; font-size: 10px; line-height: 1.5; }
+    .profile { display: flex; align-items: center; gap: 10px; border-top: 1px solid rgba(148, 163, 184, .14); padding: 15px 7px 0; }
+    .avatar { display: grid; width: 32px; height: 32px; flex: 0 0 auto; place-items: center; border-radius: 50%; background: #dbeafe; color: #194879; font-size: 11px; font-weight: 850; }
+    .profile-name { color: #f3f6fb; font-size: 11px; font-weight: 750; }
+    .profile-role { margin-top: 2px; color: #8293ac; font-size: 10px; }
+    .main-column { min-width: 0; }
+    .topbar {
+      position: sticky;
+      z-index: 3;
+      top: 0;
+      display: flex;
+      min-height: 68px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      border-bottom: 1px solid var(--line);
+      background: rgba(255,255,255,.92);
+      padding: 11px clamp(18px, 3vw, 40px);
+      backdrop-filter: blur(14px);
+    }
+    .crumb { color: var(--muted); font-size: 11px; }
+    .crumb strong { color: var(--ink); font-weight: 750; }
+    .top-actions { display: flex; align-items: center; gap: 9px; }
+    .class-select {
+      min-height: 37px;
+      max-width: 230px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      background: #fff;
+      color: var(--ink);
+      padding: 0 30px 0 10px;
+      font-size: 11px;
+      font-weight: 650;
+    }
+    .button {
+      display: inline-flex;
+      min-height: 37px;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      background: #fff;
+      color: #334159;
+      padding: 0 12px;
+      font-size: 11px;
+      font-weight: 750;
+      transition: transform .14s ease, border-color .14s ease, background .14s ease;
+    }
+    .button:hover { transform: translateY(-1px); border-color: #bac6d6; background: #fbfcfe; }
+    .button-primary { border-color: #087c99; background: #087c99; color: #fff; box-shadow: 0 3px 8px rgba(8, 124, 153, .15); }
+    .button-primary:hover { border-color: #066984; background: #066984; }
+    .button-danger { border-color: #f0d0d4; color: #9d3045; }
+    .button-danger:hover { border-color: #d99aa4; background: #fff7f8; }
+    .button-quiet { border-color: transparent; background: transparent; color: #58667c; }
+    .button-small { min-height: 31px; padding: 0 9px; font-size: 10px; }
+    .content { width: min(1440px, 100%); margin: 0 auto; padding: 23px clamp(18px, 3vw, 40px) 42px; }
+    .prototype-banner {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      margin-bottom: 20px;
+      border: 1px solid #f1d59d;
+      border-radius: 11px;
+      background: #fff8e9;
+      color: #80510e;
+      padding: 11px 13px;
+      font-size: 10px;
+      line-height: 1.5;
+    }
+    .prototype-banner strong { color: #6f4306; }
+    .banner-icon { flex: 0 0 auto; font-size: 15px; line-height: 1.1; }
+    .page { display: none; }
+    .page.active { display: block; animation: appear .2s ease-out; }
+    @keyframes appear { from { opacity: .6; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }
+    .page-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin: 0 0 19px; }
+    .eyebrow { margin: 0 0 5px; color: var(--cyan-dark); font-size: 9px; font-weight: 850; letter-spacing: .13em; text-transform: uppercase; }
+    h1 { margin: 0; color: #152137; font-size: clamp(22px, 2.4vw, 29px); letter-spacing: -.045em; line-height: 1.12; }
+    .subheading { max-width: 690px; margin: 7px 0 0; color: var(--muted); font-size: 11px; line-height: 1.55; }
+    .heading-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .section-title { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 12px; }
+    .section-title h2 { margin: 0; color: #1b2840; font-size: 13px; letter-spacing: -.015em; }
+    .section-title p { margin: 4px 0 0; color: var(--muted); font-size: 10px; }
+    .section-link { border: 0; background: transparent; color: var(--cyan-dark); padding: 4px; font-size: 10px; font-weight: 800; }
+    .section-link:hover { text-decoration: underline; }
+    .pack-error { margin: 12px 0 0; border: 1px solid #efb4ae; border-radius: 9px; background: #fff0ee; color: #8a2117; padding: 11px 13px; font-size: 11px; font-weight: 700; line-height: 1.5; }
+    .field-object-row { display: grid; grid-template-columns: minmax(120px, 1.5fr) minmax(125px, 1fr) repeat(4, minmax(65px, .7fr)) auto; align-items: end; gap: 7px; border: 1px solid var(--line); border-radius: 10px; background: #f8fafc; padding: 10px; }
+    .field-object-row .field { font-size: 9px; }
+    .field-object-list { display: grid; gap: 8px; margin: 9px 0; }
+    @media (max-width: 700px) { .field-object-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } .field-object-row .field:first-child { grid-column: 1 / -1; } }
+    .grid { display: grid; gap: 13px; }
+    .stats-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 17px; }
+    .card { min-width: 0; border: 1px solid var(--line); border-radius: 13px; background: var(--paper); box-shadow: var(--shadow); }
+    .stat-card { padding: 14px 15px; }
+    .stat-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .stat-label { color: #6b778c; font-size: 10px; font-weight: 700; }
+    .stat-icon { display: grid; width: 28px; height: 28px; place-items: center; border-radius: 8px; background: var(--cyan-pale); color: var(--cyan-dark); font-size: 13px; }
+    .stat-value { margin-top: 12px; color: #17243a; font-size: 25px; font-weight: 830; letter-spacing: -.045em; line-height: 1; }
+    .stat-foot { display: flex; align-items: center; gap: 5px; margin-top: 8px; color: #778398; font-size: 9px; }
+    .trend { color: var(--green); font-weight: 800; }
+    .content-grid { grid-template-columns: minmax(0, 1.45fr) minmax(270px, .85fr); align-items: start; margin-bottom: 17px; }
+    .card-pad { padding: 16px; }
+    .activity-chart { margin-top: 8px; }
+    .chart-legend { display: flex; flex-wrap: wrap; gap: 13px; margin-bottom: 6px; color: #758198; font-size: 9px; }
+    .legend-item { display: inline-flex; align-items: center; gap: 5px; }
+    .legend-dot { width: 7px; height: 7px; border-radius: 50%; background: #0891b2; }
+    .legend-dot.soft { background: #bbdfe8; }
+    .chart-svg { display: block; width: 100%; height: auto; overflow: visible; }
+    .chart-gridline { stroke: #e9edf3; stroke-width: 1; }
+    .chart-line-main { fill: none; stroke: #0891b2; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+    .chart-line-soft { fill: none; stroke: #b4dce6; stroke-width: 2; stroke-dasharray: 4 5; stroke-linecap: round; }
+    .chart-dot { fill: #fff; stroke: #0891b2; stroke-width: 2; }
+    .chart-label { fill: #8792a5; font-size: 9px; }
+    .skill-list { display: grid; gap: 15px; margin-top: 15px; }
+    .skill-top { display: flex; justify-content: space-between; gap: 10px; color: #46536a; font-size: 10px; font-weight: 700; }
+    .skill-top span:last-child { color: #728096; font-variant-numeric: tabular-nums; }
+    .progress-track { height: 6px; margin-top: 7px; overflow: hidden; border-radius: 99px; background: #edf1f5; }
+    .progress-fill { height: 100%; border-radius: inherit; background: linear-gradient(90deg, #0891b2, #32b5c8); }
+    .progress-fill.green { background: linear-gradient(90deg, #148568, #4dbd91); }
+    .progress-fill.amber { background: linear-gradient(90deg, #c17a1a, #eab351); }
+    .table-card { overflow: hidden; }
+    .table-wrap { width: 100%; overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; text-align: left; }
+    th { background: #fbfcfe; color: #7a8698; font-size: 9px; font-weight: 800; letter-spacing: .055em; text-transform: uppercase; }
+    th, td { border-bottom: 1px solid #edf0f4; padding: 11px 13px; white-space: nowrap; }
+    td { color: #526077; font-size: 10px; }
+    tr:last-child td { border-bottom: 0; }
+    .table-title { color: #202d43; font-size: 10px; font-weight: 760; }
+    .table-meta { margin-top: 3px; color: #8b96a8; font-size: 9px; }
+    .status-pill { display: inline-flex; align-items: center; gap: 5px; border-radius: 99px; padding: 4px 7px; background: var(--green-pale); color: #147253; font-size: 9px; font-weight: 780; }
+    .status-pill::before { width: 5px; height: 5px; border-radius: 50%; background: currentColor; content: ""; }
+    .status-pill.draft { background: #f0f2f6; color: #67748a; }
+    .status-pill.review { background: var(--amber-pale); color: #96600d; }
+    .status-pill.planned { background: #eef1f7; color: #68758a; }
+    .status-pill.ready { background: var(--green-pale); color: #147253; }
+    .module-list { display: grid; gap: 9px; }
+    .module-row { display: grid; grid-template-columns: 35px minmax(0, 1fr) auto; align-items: center; gap: 10px; border: 1px solid #edf0f4; border-radius: 10px; padding: 10px; }
+    .module-number { display: grid; width: 31px; height: 31px; place-items: center; border-radius: 9px; background: #eff8fa; color: #0e7490; font-size: 10px; font-weight: 850; }
+    .module-name { color: #26334a; font-size: 10px; font-weight: 780; }
+    .module-detail { margin-top: 3px; color: #7a879a; font-size: 9px; }
+    .module-time { color: #8591a2; font-size: 9px; white-space: nowrap; }
+    .class-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .class-card { padding: 15px; }
+    .class-card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+    .class-symbol { display: grid; width: 35px; height: 35px; place-items: center; border-radius: 10px; background: var(--cyan-pale); color: var(--cyan-dark); font-size: 15px; }
+    .class-card h3 { margin: 12px 0 4px; color: #1e2b42; font-size: 13px; }
+    .class-card p { margin: 0; color: #778398; font-size: 10px; }
+    .class-card-foot { display: flex; justify-content: space-between; gap: 8px; margin-top: 15px; border-top: 1px solid #edf0f4; padding-top: 11px; color: #647188; font-size: 9px; }
+    .class-card-actions { display: flex; gap: 7px; margin-top: 9px; }
+    .curriculum-grid, .robot-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .curriculum-toolbar { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(200px, .7fr); gap: 12px; margin: 0 0 8px; }
+    .curriculum-library-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .curriculum-activity-card { display: flex; flex-direction: column; padding: 15px; }
+    .curriculum-category-pill { display: inline-flex; align-items: center; border-radius: 99px; background: var(--cyan-pale); color: var(--cyan-dark); padding: 4px 7px; font-size: 9px; font-weight: 800; }
+    .curriculum-activity-card h2 { margin: 8px 0 6px; color: #1e2b42; font-size: 13px; line-height: 1.35; }
+    .curriculum-activity-card p { flex: 1; margin: 0; color: #738097; font-size: 10px; line-height: 1.55; }
+    .curriculum-activity-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #657187; font-size: 9px; }
+    .curriculum-activity-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 13px; border-top: 1px solid #edf0f4; padding-top: 10px; }
+    .curriculum-disclaimer { margin-top: 12px; }
+    .curriculum-card, .robot-card { padding: 16px; }
+    .card-kicker { color: var(--cyan-dark); font-size: 9px; font-weight: 850; letter-spacing: .1em; text-transform: uppercase; }
+    .curriculum-card h3, .robot-card h3 { margin: 9px 0 5px; color: #1e2b42; font-size: 13px; }
+    .curriculum-card p, .robot-card p { margin: 0; color: #738097; font-size: 10px; line-height: 1.55; }
+    .mapping-box { margin-top: 13px; border: 1px dashed #d1d9e4; border-radius: 9px; background: #fafbfd; padding: 9px; color: #6c788d; font-size: 9px; line-height: 1.45; }
+    .mapping-box strong { display: block; margin-bottom: 3px; color: #46536a; font-size: 9px; }
+    .robot-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 14px; border-top: 1px solid #edf0f4; padding-top: 11px; }
+    .report-grid { grid-template-columns: minmax(0, 1.2fr) minmax(260px, .8fr); }
+    .report-callout { border: 1px solid #d9e9ef; border-radius: 12px; background: linear-gradient(140deg, #f1fbfd, #fff); padding: 15px; }
+    .report-callout h3 { margin: 0 0 6px; color: #224057; font-size: 12px; }
+    .report-callout p { margin: 0; color: #607187; font-size: 10px; line-height: 1.55; }
+    .report-rows { display: grid; gap: 11px; margin-top: 14px; }
+    .report-row { display: grid; grid-template-columns: minmax(90px, .8fr) 2fr 36px; align-items: center; gap: 9px; color: #536078; font-size: 9px; }
+    .report-meter { height: 7px; overflow: hidden; border-radius: 99px; background: #edf1f5; }
+    .report-meter span { display: block; height: 100%; border-radius: inherit; background: #22a1b7; }
+    .report-row strong { text-align: right; color: #46536a; font-size: 9px; }
+    .plan-grid { grid-template-columns: minmax(0, 1.4fr) minmax(260px, .7fr); }
+    .plan-card { padding: 18px; }
+    .plan-card h3 { margin: 0 0 5px; font-size: 14px; }
+    .plan-card p { color: #6f7c91; font-size: 10px; line-height: 1.55; }
+    .seat-stat { display: flex; align-items: baseline; gap: 6px; margin: 15px 0 8px; }
+    .seat-stat strong { color: #17243a; font-size: 24px; letter-spacing: -.04em; }
+    .seat-stat span { color: #7b8799; font-size: 10px; }
+    .plan-feature-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 16px; margin: 15px 0 0; padding: 0; list-style: none; }
+    .plan-feature-list li { color: #546178; font-size: 10px; }
+    .plan-feature-list li::before { margin-right: 7px; color: var(--green); content: "✓"; font-weight: 900; }
+    .plan-side { border: 1px solid #dceaf0; border-radius: 13px; background: #f3fafc; padding: 17px; }
+    .plan-side h3 { margin: 0 0 7px; color: #224057; font-size: 12px; }
+    .plan-side p { margin: 0 0 14px; color: #64758b; font-size: 10px; line-height: 1.55; }
+    .form-grid { display: grid; gap: 11px; margin: 15px 0; }
+    .field { display: grid; gap: 5px; color: #47546b; font-size: 10px; font-weight: 750; }
+    .field-hint { color: var(--muted); font-size: 9px; font-weight: 500; line-height: 1.45; }
+    .field input, .field select { min-height: 38px; width: 100%; border: 1px solid #d7dee8; border-radius: 8px; background: #fff; color: var(--ink); padding: 0 10px; font-size: 11px; }
+    .field textarea { min-height: 82px; width: 100%; border: 1px solid #d7dee8; border-radius: 8px; background: #fff; color: var(--ink); padding: 9px 10px; font: inherit; font-size: 11px; line-height: 1.45; resize: vertical; }
+    #competition-review-panel > h3 { margin: 18px 0 8px; color: #334159; font-size: 11px; }
+    #competition-review-panel details { margin-top: 12px; color: #526078; font-size: 10px; line-height: 1.5; }
+    #competition-review-panel details > summary { cursor: pointer; color: var(--cyan-dark); font-weight: 800; }
+    #competition-review-panel details h4 { margin: 12px 0 4px; color: #344158; font-size: 10px; }
+    #competition-review-panel details ul { margin: 4px 0 10px; padding-left: 20px; }
+    #competition-review-panel details p { margin: 9px 0 4px; }
+    dialog { width: min(440px, calc(100vw - 28px)); border: 1px solid #dce2ea; border-radius: 15px; background: #fff; padding: 0; color: var(--ink); box-shadow: 0 24px 70px rgba(10,20,36,.26); }
+    dialog::backdrop { background: rgba(10, 20, 36, .52); backdrop-filter: blur(3px); }
+    .dialog-inner { padding: 20px; }
+    .dialog-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+    .dialog-head h2 { margin: 0; font-size: 16px; }
+    .dialog-head p { margin: 5px 0 0; color: var(--muted); font-size: 10px; line-height: 1.5; }
+    .close-button { border: 0; background: transparent; color: #647188; padding: 2px 6px; font-size: 18px; }
+    .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+    .toast { position: fixed; z-index: 10; right: 20px; bottom: 20px; max-width: min(380px, calc(100vw - 32px)); transform: translateY(20px); border: 1px solid #d1eadf; border-radius: 11px; background: #f1fbf6; color: #17684d; padding: 11px 14px; opacity: 0; pointer-events: none; box-shadow: var(--shadow); font-size: 10px; font-weight: 750; transition: .2s ease; }
+    .toast.toast-error { border-color: #efc3cb; background: #fff3f4; color: #9c2e45; }
+    .toast.visible { transform: translateY(0); opacity: 1; }
+    .empty-note { margin-top: 12px; color: #8a95a6; font-size: 9px; }
+    .auth-gate { width: min(460px, 100%); margin: clamp(24px, 8vh, 85px) auto; border: 1px solid var(--line); border-radius: 16px; background: #fff; padding: clamp(20px, 5vw, 32px); box-shadow: var(--shadow); }
+    .workspace-picker { width: min(820px, 100%); margin: clamp(24px, 8vh, 85px) auto; }
+    .workspace-picker-card { padding: clamp(20px, 4vw, 30px); }
+    .workspace-picker-list { display: grid; gap: 10px; margin-top: 18px; }
+    .workspace-picker-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; border: 1px solid var(--line); border-radius: 11px; background: #fff; padding: 13px; }
+    .workspace-picker-row h2 { margin: 0; color: #1e2b42; font-size: 13px; }
+    .workspace-picker-row p { margin: 4px 0 0; color: var(--muted); font-size: 10px; }
+    .auth-gate h1 { font-size: 24px; }
+    .auth-gate > p { margin: 8px 0 18px; color: var(--muted); font-size: 11px; line-height: 1.55; }
+    .auth-error { min-height: 18px; margin: 9px 0 0; color: var(--rose); font-size: 10px; line-height: 1.5; }
+    .auth-mode-toggle { margin-top: 13px; border: 0; background: transparent; color: var(--cyan-dark); padding: 0; font-size: 10px; font-weight: 800; }
+    .auth-audience-links { margin-top: 16px; border-top: 1px solid #edf0f4; padding-top: 12px; color: var(--muted); font-size: 10px; line-height: 1.5; }
+    .auth-audience-links a { color: var(--cyan-dark); font-weight: 800; }
+    .auth-audience-links p { margin: 8px 0 0; }
+    .student-join-note { border: 1px solid #dce5ef; border-radius: 9px; background: #f7f9fc; padding: 10px 12px; color: #48566c; font-size: 10px; line-height: 1.5; }
+    .join-code-panel { display: grid; gap: 8px; margin-top: 12px; border-top: 1px solid #edf0f4; padding-top: 11px; }
+    .join-code-label { color: #657187; font-size: 9px; font-weight: 750; }
+    .join-code-value { color: #172033; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 13px; font-weight: 800; letter-spacing: .08em; }
+    .join-code-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+    .assignment-status { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
+    .student-assignment-area { margin-top: 16px; }
+    .student-assignment-area h2 { margin: 0; color: #1b2840; font-size: 15px; }
+    .student-assignment-area > p { margin: 5px 0 12px; color: var(--muted); font-size: 10px; }
+    .student-assignment-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+    .student-assignment-item { border: 1px solid var(--line); border-radius: 9px; background: #fff; padding: 11px 12px; }
+    .student-assignment-item strong { display: block; color: #1e2b42; font-size: 11px; }
+    .student-assignment-item p { margin: 5px 0 0; color: #48566c; font-size: 10px; line-height: 1.5; }
+    .student-assignment-item .table-meta { margin-top: 6px; }
+    .student-attempt-note { margin-top: 10px; }
+    .student-submission-status { border-left: 3px solid #0d9488; padding-left: 8px; }
+    .student-coach-feedback { border-radius: 7px; background: #effaf5; padding: 8px; }
+    .submission-review-list { display: grid; gap: 10px; max-height: min(65vh, 620px); overflow-y: auto; }
+    .submission-review-card h3 { margin: 0; color: #1e2b42; font-size: 13px; }
+    .submission-review-card .field { margin: 10px 0; }
+    body.auth-locked .app-shell { display: block; }
+    body.auth-locked .sidebar, body.auth-locked .topbar { display: none; }
+    body.auth-locked .main-column { min-height: 100vh; }
+    body[data-mode="live"] #sample-analytics, body[data-mode="live"] #sample-reports { display: none; }
+    body[data-mode="live"] #overview-invite-preview { display: none; }
+    body[data-mode="live"] .prototype-banner { border-color: #b7dfd1; background: #effaf5; color: #27644e; }
+    body[data-mode="live"] .prototype-banner strong { color: #14583e; }
+    @media (max-width: 1080px) {
+      .app-shell { grid-template-columns: 212px minmax(0,1fr); }
+      .stats-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
+      .class-grid, .curriculum-grid, .robot-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
+      .curriculum-library-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
+      .content-grid, .report-grid, .plan-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 720px) {
+      .app-shell { display: block; }
+      .sidebar { position: relative; height: auto; padding: 12px 12px 8px; }
+      .brand { padding: 0 4px 10px; }
+      .sidebar .nav-label, .sidebar-note, .profile, .sidebar-spacer { display: none; }
+      .nav-list { display: flex; overflow-x: auto; gap: 5px; padding-bottom: 3px; scrollbar-width: thin; }
+      .nav-item { width: auto; flex: 0 0 auto; padding: 8px 10px; font-size: 10px; }
+      .nav-icon { width: auto; }
+      .topbar { position: relative; min-height: 58px; flex-wrap: wrap; padding: 10px 16px; }
+      .top-actions { flex-wrap: wrap; }
+      .content { padding: 18px 15px 30px; }
+      .page-heading { align-items: flex-start; flex-direction: column; }
+      .heading-actions { width: 100%; }
+      .curriculum-toolbar { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 480px) {
+      .stats-grid, .class-grid, .curriculum-grid, .robot-grid { grid-template-columns: 1fr 1fr; gap: 8px; }
+      .curriculum-library-grid { grid-template-columns: 1fr; }
+      .stat-card { padding: 11px; }
+      .stat-value { font-size: 21px; }
+      .stat-foot { align-items: flex-start; flex-direction: column; gap: 2px; }
+      .class-select { max-width: 100%; }
+      .topbar { align-items: flex-start; }
+      .top-actions { width: 100%; }
+      .top-actions .button { flex: 1; }
+      .class-select { flex: 1; }
+      .prototype-banner { font-size: 9px; }
+      .plan-feature-list { grid-template-columns: 1fr; }
+      .page-heading .heading-actions .button { flex: 1; }
+      .report-row { grid-template-columns: 85px minmax(60px,1fr) 30px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Workspace navigation">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none">
+            <path d="M4 8.5 12 4l8 4.5v7L12 20l-8-4.5v-7Z" stroke="currentColor" stroke-width="1.7"/>
+            <path d="m4.5 8.7 7.5 4.2 7.5-4.2M12 13v6.2M8 6.2l8 4.5" stroke="currentColor" stroke-width="1.4"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-name">mBot2 Studio</div>
+          <div class="brand-caption">Classroom workspace</div>
+        </div>
+      </div>
+      <div class="nav-label">Teaching</div>
+      <nav class="nav-list" aria-label="Main navigation">
+        <button class="nav-item" data-page="competition-packs"><span class="nav-icon" aria-hidden="true">◇</span>Competition packs</button>
+        <button class="nav-item" data-page="overview" aria-current="page"><span class="nav-icon">⌂</span>Overview</button>
+        <button class="nav-item" data-page="classes"><span class="nav-icon">▦</span>Classes</button>
+        <button class="nav-item" data-page="curriculum"><span class="nav-icon">▤</span>Curriculum</button>
+        <button class="nav-item" data-page="robots"><span class="nav-icon">◇</span>Robot catalog</button>
+        <button class="nav-item" data-page="reports"><span class="nav-icon">▥</span>Reports</button>
+      </nav>
+      <div class="nav-label">Workspace</div>
+      <nav class="nav-list" aria-label="Workspace navigation">
+        <button class="nav-item" data-page="plan"><span class="nav-icon">⚙</span>Workspace status</button>
+      </nav>
+      <div class="sidebar-spacer"></div>
+      <div class="sidebar-note">
+        <strong>Built for real classrooms</strong>
+        <p>One place to teach, simulate, assess and connect to physical robots.</p>
+      </div>
+      <div class="profile">
+        <div class="avatar" aria-hidden="true">MK</div>
+        <div><div class="profile-name">Educator account</div><div class="profile-role">Sign in to load your workspace</div></div>
+      </div>
+    </aside>
+
+    <div class="main-column">
+      <header class="topbar">
+        <div class="crumb">Workspace <span aria-hidden="true">/</span> <strong id="breadcrumb">Overview</strong></div>
+        <div class="top-actions">
+          <label class="sr-only" for="class-select">Active class</label>
+          <select id="class-select" class="class-select">
+            <option value="grade7">Grade 7 · Robotics Lab</option>
+            <option value="grade8">Grade 8 · Design Studio</option>
+            <option value="club">After-school · Robo Club</option>
+          </select>
+          <button type="button" class="button" id="account-action" data-action="sign-in">Sign in</button>
+        </div>
+      </header>
+
+      <main class="content">
+        <section id="auth-gate" class="auth-gate" aria-labelledby="auth-title">
+          <p class="eyebrow">Educator and coach access</p>
+          <h1 id="auth-title">Sign in to mBot2 Studio</h1>
+          <p id="auth-description">Sign in with the educator account that owns your classroom. New accounts start with an empty workspace; students join with a class code.</p>
+          <form id="auth-form">
+            <label id="auth-name-field" class="field" hidden>Display name<input id="auth-name" name="displayName" autocomplete="name" maxlength="80"></label>
+            <div id="auth-account-context" class="form-grid" hidden>
+              <label class="field">I am
+                <select id="auth-account-role" name="accountRole" required>
+                  <option value="teacher">Teacher</option>
+                  <option value="coach">Robotics coach</option>
+                </select>
+              </label>
+              <label class="field">My practice setting
+                <select id="auth-practice-setting" name="practiceSetting" required>
+                  <option value="school">School</option>
+                  <option value="club">Robotics club or team</option>
+                  <option value="independent">Independent practice</option>
+                </select>
+              </label>
+            </div>
+            <div class="form-grid">
+              <label class="field">Email<input id="auth-email" name="email" type="email" autocomplete="email" required></label>
+              <label class="field">Password<input id="auth-password" name="password" type="password" autocomplete="current-password" minlength="8" required></label>
+            </div>
+            <button type="submit" class="button button-primary" id="auth-submit" style="width:100%">Sign in</button>
+            <p id="auth-error" class="auth-error" role="status" aria-live="polite"></p>
+          </form>
+          <button type="button" id="auth-mode-toggle" class="auth-mode-toggle">New educator or coach? Create an account</button>
+          <button type="button" id="try-guest-demo" class="button" style="width:100%;margin-top:12px" hidden>Try as guest</button>
+          <p id="guest-demo-note" class="field-hint" hidden>Guest mode uses sample data in this session only. Parents cannot view a real child’s activity until guardian accounts are linked.</p>
+          <div class="auth-audience-links">
+            <a href="student.html">Student? Open the student workspace →</a>
+            <p>Educators sign in with their account. Students join with a class code provided by their teacher.</p>
+          </div>
+        </section>
+        <section id="student-join" class="auth-gate" hidden aria-labelledby="student-join-title">
+          <p class="eyebrow">Student access</p>
+          <h1 id="student-join-title">Join your robotics class</h1>
+          <p>Enter the class code from your teacher and choose a classroom pseudonym. No email or password is needed.</p>
+          <p class="student-join-note">Use a label your teacher recognizes, not your full name or other personal information. Your access stays on this browser; use your own device.</p>
+          <form id="student-join-form">
+            <div class="form-grid">
+              <label class="field">Class code<input id="student-join-code" name="joinCode" required maxlength="16" minlength="16" pattern="[A-Fa-f0-9]{16}" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="16-character code"></label>
+              <label class="field">Classroom pseudonym<input id="student-join-name" name="displayName" required maxlength="40" autocomplete="nickname" placeholder="e.g. Team Blue 1"></label>
+            </div>
+            <button type="submit" class="button button-primary" id="student-join-submit" style="width:100%">Join class</button>
+            <p id="student-join-error" class="auth-error" role="status" aria-live="polite"></p>
+          </form>
+          <div id="student-join-success" class="student-join-note" hidden role="status" aria-live="polite"></div>
+          <section id="student-assignment-area" class="student-assignment-area" hidden aria-labelledby="student-class-name">
+            <h2 id="student-class-name"></h2>
+            <p>Open a mission in either simulator, then return here to choose when to share your saved attempts with your teacher or coach.</p>
+            <ul id="student-assignment-list" class="student-assignment-list" aria-live="polite"></ul>
+          </section>
+        </section>
+        <section id="workspace-picker" class="workspace-picker" hidden aria-labelledby="workspace-picker-title">
+          <article class="card workspace-picker-card">
+            <p class="eyebrow">Account verified</p>
+            <h1 id="workspace-picker-title">Choose a class workspace</h1>
+            <p class="subheading">Select a private classroom from your Supabase account to continue.</p>
+            <div id="workspace-picker-list" class="workspace-picker-list" aria-live="polite"></div>
+          </article>
+        </section>
+        <div id="workspace-content" hidden>
+        <div class="prototype-banner" role="note">
+          <span class="banner-icon" aria-hidden="true">ⓘ</span>
+          <div id="mode-notice"><strong>Interactive demo · sample data only.</strong> Add your Supabase project settings to enable private teacher accounts and saved classroom data. No service is contacted in demo mode.</div>
+        </div>
+
+        <section class="page active" id="page-overview" aria-labelledby="overview-title">
+          <div class="page-heading">
+            <div>
+              <p class="eyebrow">Teacher workspace</p>
+              <h1 id="overview-title">Welcome to mBot2 Studio</h1>
+              <p class="subheading">A quick view of your robotics classes, learning activity and next steps.</p>
+            </div>
+            <div class="heading-actions">
+              <button type="button" class="button" id="overview-invite-preview" data-action="invite">＋ Invite learners</button>
+              <button type="button" class="button button-primary" data-action="assignment">＋ New assignment</button>
+            </div>
+          </div>
+
+          <div class="grid stats-grid" aria-label="Class summary, demo data">
+            <article class="card stat-card">
+              <div class="stat-top"><span class="stat-label">Learners</span><span class="stat-icon" aria-hidden="true">♧</span></div>
+              <div class="stat-value" data-stat="learners">24</div>
+              <div class="stat-foot"><span>Across your active class</span></div>
+            </article>
+            <article class="card stat-card">
+              <div class="stat-top"><span class="stat-label">Active this week</span><span class="stat-icon" aria-hidden="true">◷</span></div>
+              <div class="stat-value" data-stat="active">18</div>
+              <div class="stat-foot"><span class="trend" data-stat="activeRate">75%</span><span>of learners opened a lab</span></div>
+            </article>
+            <article class="card stat-card">
+              <div class="stat-top"><span class="stat-label">Assignments</span><span class="stat-icon" aria-hidden="true">▤</span></div>
+              <div class="stat-value" data-stat="assignments">4</div>
+              <div class="stat-foot"><span>2 due this week</span></div>
+            </article>
+            <article class="card stat-card">
+              <div class="stat-top"><span class="stat-label">Skill practice</span><span class="stat-icon" aria-hidden="true">↗</span></div>
+              <div class="stat-value" data-stat="mastery">76%</div>
+              <div class="stat-foot"><span>Demo measure · not an outcome claim</span></div>
+            </article>
+          </div>
+
+          <div id="live-analytics" class="report-callout" hidden><h3>Learning analytics are not enabled yet</h3><p>Students can choose to submit simulator attempt summaries for published challenge assignments. Runs remain in the student’s browser until they submit. Automatic skill scores and device telemetry are not collected.</p></div>
+
+          <div class="grid content-grid" id="sample-analytics">
+            <article class="card card-pad">
+              <div class="section-title">
+                <div><h2>Weekly learning activity</h2><p>Lab sessions started in the selected class</p></div>
+                <span class="status-pill">This week</span>
+              </div>
+              <div class="activity-chart">
+                <div class="chart-legend">
+                  <span class="legend-item"><span class="legend-dot"></span>Current week</span>
+                  <span class="legend-item"><span class="legend-dot soft"></span>Previous week</span>
+                </div>
+                <svg class="chart-svg" viewBox="0 0 620 190" role="img" aria-labelledby="activity-title activity-desc">
+                  <title id="activity-title">Weekly lab activity comparison</title>
+                  <desc id="activity-desc">Illustrative sample activity is higher near the end of the current week.</desc>
+                  <line class="chart-gridline" x1="38" y1="25" x2="610" y2="25"/>
+                  <line class="chart-gridline" x1="38" y1="70" x2="610" y2="70"/>
+                  <line class="chart-gridline" x1="38" y1="115" x2="610" y2="115"/>
+                  <line class="chart-gridline" x1="38" y1="160" x2="610" y2="160"/>
+                  <text class="chart-label" x="8" y="28">30</text><text class="chart-label" x="8" y="73">20</text>
+                  <text class="chart-label" x="8" y="118">10</text><text class="chart-label" x="14" y="163">0</text>
+                  <path class="chart-line-soft" d="M52 119 L142 96 L232 105 L322 73 L412 82 L502 91 L592 64"/>
+                  <path class="chart-line-main" d="M52 128 L142 110 L232 92 L322 105 L412 69 L502 56 L592 42"/>
+                  <circle class="chart-dot" cx="52" cy="128" r="4"/><circle class="chart-dot" cx="142" cy="110" r="4"/>
+                  <circle class="chart-dot" cx="232" cy="92" r="4"/><circle class="chart-dot" cx="322" cy="105" r="4"/>
+                  <circle class="chart-dot" cx="412" cy="69" r="4"/><circle class="chart-dot" cx="502" cy="56" r="4"/>
+                  <circle class="chart-dot" cx="592" cy="42" r="4"/>
+                  <text class="chart-label" x="43" y="181">Mon</text><text class="chart-label" x="133" y="181">Tue</text>
+                  <text class="chart-label" x="223" y="181">Wed</text><text class="chart-label" x="313" y="181">Thu</text>
+                  <text class="chart-label" x="403" y="181">Fri</text><text class="chart-label" x="493" y="181">Sat</text>
+                  <text class="chart-label" x="583" y="181">Sun</text>
+                </svg>
+              </div>
+            </article>
+
+            <article class="card card-pad">
+              <div class="section-title">
+                <div><h2>Skills in practice</h2><p>Evidence from completed activities · sample</p></div>
+                <button class="section-link" type="button" data-page-link="reports">View report →</button>
+              </div>
+              <div class="skill-list">
+                <div><div class="skill-top"><span>Sequencing &amp; algorithms</span><span>78%</span></div><div class="progress-track"><div class="progress-fill" style="width:78%"></div></div></div>
+                <div><div class="skill-top"><span>Sensor reasoning</span><span>64%</span></div><div class="progress-track"><div class="progress-fill green" style="width:64%"></div></div></div>
+                <div><div class="skill-top"><span>Testing &amp; debugging</span><span>52%</span></div><div class="progress-track"><div class="progress-fill amber" style="width:52%"></div></div></div>
+              </div>
+              <p class="empty-note">Prototype concept: show what students can demonstrate, not only how many tasks they finish.</p>
+            </article>
+          </div>
+
+          <article class="card table-card">
+            <div class="card-pad section-title">
+              <div><h2>Assignments</h2><p>Keep class work and due dates together</p></div>
+              <button class="section-link" type="button" data-page-link="classes">All class work →</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Assignment</th><th>Class</th><th>Due</th><th>Student work</th><th>Status</th></tr></thead>
+                <tbody id="assignment-rows">
+                  <tr><td><div class="table-title">Square Patrol: plan and test</div><div class="table-meta">Motion · 3 missions</div></td><td class="active-class-name">Grade 7 · Robotics Lab</td><td>12 Dec</td><td data-submitted="0">18 / 24</td><td><span class="status-pill">In progress</span></td></tr>
+                  <tr><td><div class="table-title">Sensor detective</div><div class="table-meta">Ultrasonic 2 · 2 missions</div></td><td class="active-class-name">Grade 7 · Robotics Lab</td><td>15 Dec</td><td data-submitted="1">11 / 24</td><td><span class="status-pill review">Due soon</span></td></tr>
+                  <tr><td><div class="table-title">MakeX field practice</div><div class="table-meta">Competition skills · 1 mission</div></td><td class="active-class-name">Grade 7 · Robotics Lab</td><td>19 Dec</td><td data-submitted="2">7 / 24</td><td><span class="status-pill">In progress</span></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </article>
+        </section>
+
+        <section class="page" id="page-classes" aria-labelledby="classes-title">
+          <div class="page-heading">
+            <div><p class="eyebrow">Roster &amp; assignments</p><h1 id="classes-title">Your classes</h1><p class="subheading">Organize learners into teaching groups and assign robotics activities.</p></div>
+            <div class="heading-actions"><button type="button" class="button" data-action="class">＋ Create class</button><button type="button" class="button" data-action="learner">＋ Add learner</button><button type="button" class="button button-primary" data-action="assignment">＋ New assignment</button></div>
+          </div>
+          <div class="grid class-grid" id="class-cards">
+            <article class="card class-card"><div class="class-card-top"><span class="class-symbol">♧</span><span class="status-pill ready">Active</span></div><h3>Grade 7 · Robotics Lab</h3><p>Intro to algorithms, movement and sensors</p><div class="class-card-foot"><span>24 learners</span><span>4 assignments</span></div></article>
+            <article class="card class-card"><div class="class-card-top"><span class="class-symbol">⌘</span><span class="status-pill ready">Active</span></div><h3>Grade 8 · Design Studio</h3><p>Build, test and refine robot solutions</p><div class="class-card-foot"><span>19 learners</span><span>3 assignments</span></div></article>
+            <article class="card class-card"><div class="class-card-top"><span class="class-symbol">✦</span><span class="status-pill review">Club</span></div><h3>After-school · Robo Club</h3><p>Open lab for team builds and challenges</p><div class="class-card-foot"><span>12 learners</span><span>2 assignments</span></div></article>
+          </div>
+          <div style="height:16px"></div>
+          <article class="card table-card">
+            <div class="card-pad section-title"><div><h2>Learner roster</h2><p id="roster-description">Use pseudonyms in this demo; roster records are not saved.</p></div><button type="button" class="button button-small" data-action="learner">＋ Add learner</button></div>
+            <div class="table-wrap">
+              <table><thead><tr><th>Learner label</th><th>Assignments with evidence</th><th>Recent activity</th><th>Latest practice evidence</th><th>Coach review</th></tr></thead>
+                <tbody id="learner-rows">
+                  <tr><td><div class="table-title">Learner 01</div><div class="table-meta">Grade 7 · demo account</div></td><td>3 / 4</td><td>Today · Square Patrol</td><td>Sensor reasoning</td><td><span class="status-pill">On track</span></td></tr>
+                  <tr><td><div class="table-title">Learner 02</div><div class="table-meta">Grade 7 · demo account</div></td><td>2 / 4</td><td>Yesterday · Sensor detective</td><td>Debugging</td><td><span class="status-pill review">Needs check-in</span></td></tr>
+                  <tr><td><div class="table-title">Learner 03</div><div class="table-meta">Grade 7 · demo account</div></td><td>4 / 4</td><td>Yesterday · MakeX practice</td><td>—</td><td><span class="status-pill">On track</span></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </article>
+        </section>
+
+        <section class="page" id="page-curriculum" aria-labelledby="curriculum-title">
+  <div class="page-heading">
+    <div><p class="eyebrow">Teach with intent</p><h1 id="curriculum-title">Curriculum library</h1><p class="subheading">Browse the simulator's 26 activities, preview a mission, and assign it to the selected class.</p></div>
+    <div class="heading-actions"><button type="button" class="button button-primary" data-page-link="classes">Manage class assignments</button></div>
+  </div>
+  <div class="curriculum-toolbar" role="search">
+    <label class="field">Find an activity<input id="curriculum-search" type="search" autocomplete="off" placeholder="Search missions, sensors, or skills"></label>
+    <label class="field">Activity group<select id="curriculum-category"><option value="all">All activity groups</option></select></label>
+  </div>
+  <p id="curriculum-result-count" class="field-hint" aria-live="polite"></p>
+  <div id="curriculum-activities" class="grid curriculum-library-grid" aria-live="polite"></div>
+  <p id="curriculum-empty" class="empty-note" hidden>No activities match those filters. Try another search or group.</p>
+  <p class="field-hint curriculum-disclaimer">Mission descriptions reflect simulator tasks. Competition missions are practice references; verify current official rules before using them in an event.</p>
+</section>
+
+        <section class="page" id="page-competition-packs" aria-labelledby="competition-packs-title">
+          <div class="page-heading">
+            <div><p class="eyebrow">Coach tools · Draft builder</p><h1 id="competition-packs-title">Competition packs</h1><p class="subheading">Describe a local competition so students can practice its field, rules and robot limits. Submitted packs need developer review; review approval does not publish official rules or change simulator scoring.</p></div>
+          </div>
+          <article id="competition-review-panel" class="card card-pad" aria-labelledby="competition-review-title" hidden>
+            <div class="section-title">
+              <div><h2 id="competition-review-title">Developer review queue</h2><p id="competition-review-note">Packs submitted by coaches appear here for review.</p></div>
+              <button id="competition-review-refresh" class="button button-small" type="button">Refresh queue</button>
+            </div>
+            <h3>Waiting for review</h3>
+            <div id="competition-review-pending" class="grid" aria-live="polite"></div>
+            <h3>Recent decisions</h3>
+            <div id="competition-review-history" class="grid" aria-live="polite"></div>
+          </article>
+          <div style="height:16px"></div>
+          <div class="grid content-grid">
+            <article class="card card-pad">
+              <div class="section-title"><div><h2>Create a competition draft</h2><p>Unverified drafts do not affect simulator scoring.</p></div></div>
+              <form id="competition-pack-form">
+                <div class="form-grid">
+                  <label class="field">Competition or practice name<input name="name" required maxlength="100" placeholder="e.g. National Robotics Challenge"></label>
+                  <label class="field">Season or year<input name="season" required maxlength="40" placeholder="e.g. 2026 season"></label>
+                  <label class="field">Country or region<input name="region" maxlength="80" placeholder="e.g. Ghana"></label>
+                  <label class="field">Official rules source URL<input name="rulesSourceUrl" type="url" placeholder="https://..."></label>
+                </div>
+                <div class="form-grid">
+                  <label class="field">Field width (mm)<input name="fieldWidthMm" type="number" min="1" step="1" required value="2400"></label>
+                  <label class="field">Field depth (mm)<input name="fieldDepthMm" type="number" min="1" step="1" required value="2400"></label>
+                  <label class="field">Match duration (seconds)<input name="matchDurationSec" type="number" min="1" step="1" required value="120"></label>
+                </div>
+                <div class="field" aria-label="Field objects editor">Field objects <span class="field-hint">Measure x and y from the top-left corner. Mark physical walls as Barrier / wall; only typed barriers affect collisions on supported square MakeX practice fields. Other types stay as layout references.</span></div>
+                <div id="competition-field-object-list" class="field-object-list" aria-live="polite"></div>
+                <button id="competition-add-field-object" class="button button-small" type="button">＋ Add field object</button>
+                <label class="field">Rules, one per line<textarea name="rules" rows="4" placeholder="Describe a rule in plain language."></textarea></label>
+                <label class="field">Scoring events, one per line: action | points | trigger (manual or robot zone entry) | zone name (optional)<textarea name="scoring" rows="4" placeholder="Robot enters target | 10 | zone | Center Target&#10;Place object in target | 10 | manual&#10;Complete autonomous task | 5 | manual"></textarea><span class="field-hint">A robot-zone event scores in practice only when its fourth field exactly names one typed Scoring zone. The simulator checks robot-center entry once per attempt; object placement and manual scoring stay reference-only.</span></label>
+                <div class="form-grid">
+                  <label class="field">Max robot width (mm)<input name="maxWidthMm" type="number" min="1" step="1"></label>
+                  <label class="field">Max robot length (mm)<input name="maxLengthMm" type="number" min="1" step="1"></label>
+                  <label class="field">Max robot height (mm)<input name="maxHeightMm" type="number" min="1" step="1"></label>
+                  <label class="field">Max wheel diameter (mm)<input name="maxWheelDiameterMm" type="number" min="1" step="1"></label>
+                  <label class="field">Max robot weight (g)<input name="maxWeightG" type="number" min="1" step="1"></label>
+                </div>
+                <label class="field">Allowed attachments or other constraints<textarea name="robotNotes" rows="3" maxlength="1000" placeholder="List attachment, sensor, or inspection restrictions."></textarea></label>
+                <div class="dialog-actions"><button id="competition-pack-save" class="button button-primary" type="submit">Save local draft</button><button id="competition-pack-cancel-edit" class="button" type="button" hidden>Cancel edit</button></div>
+                <p id="competition-pack-form-error" class="pack-error" role="alert" aria-live="assertive" tabindex="-1" hidden></p>
+              </form>
+            </article>
+            <aside class="card card-pad">
+              <div class="section-title"><div><h2>Field layout preview</h2><p>Top-left origin · dimensions and objects shown to scale</p></div></div>
+              <svg id="competition-field-preview" viewBox="0 0 2400 2400" role="img" aria-labelledby="competition-field-title competition-field-description" style="display:block;width:100%;max-height:360px;border:1px solid var(--line);border-radius:10px;background:#f5f8fb">
+                <title id="competition-field-title">Competition field preview</title>
+                <desc id="competition-field-description">A scaled preview of the field dimensions and coach-entered objects.</desc>
+                <rect id="competition-field-boundary" x="0" y="0" width="2400" height="2400" fill="#f5f8fb" stroke="#43516a" stroke-width="20"></rect>
+                <g id="competition-field-grid" aria-hidden="true"></g>
+                <g id="competition-field-elements"></g>
+              </svg>
+              <p id="competition-field-preview-status" class="empty-note" aria-live="polite">Previewing a 2400 × 2400 mm field. Add objects to see them here.</p>
+              <div style="height:18px"></div>
+              <div class="section-title"><div><h2>Your local drafts</h2><p id="competition-pack-storage-note">Saved only in this browser. Not published or verified.</p></div></div>
+              <div id="competition-pack-drafts" class="grid" aria-live="polite"></div>
+            </aside>
+          </div>
+        </section>
+
+        <section class="page" id="page-robots" aria-labelledby="robots-title">
+  <div class="page-heading">
+    <div><p class="eyebrow">Hardware and simulation</p><h1 id="robots-title">Robot workspace</h1><p class="subheading">Use the supported mBot2 simulator and hardware tools from this classroom workspace.</p></div>
+  </div>
+  <div class="grid robot-grid">
+    <article class="card robot-card">
+      <span class="card-kicker">Available now</span><h3>mBot2 3D simulator</h3>
+      <p>Practice driving, block programming, 26 missions, selected sensors, and competition field tasks in the browser.</p>
+      <div class="robot-footer"><span class="status-pill ready">Simulator available</span><a class="section-link" href="upgrade2.html#challenges" target="_blank" rel="noopener">Open simulator and 2026 MakeX setup</a></div>
+    </article>
+    <article class="card robot-card">
+      <span class="card-kicker">Physical robot tools</span><h3>mBot2 hardware connection</h3>
+      <p>The simulator includes a Web Bluetooth connection flow for supported CyberPi hardware. Chrome requires localhost or HTTPS and permission to connect.</p>
+      <div class="robot-footer"><span class="status-pill review">Device required</span><a class="section-link" href="upgrade2.html#hardware" target="_blank" rel="noopener">Open hardware inspector</a></div>
+    </article>
+    <article class="card robot-card">
+      <span class="card-kicker">Compatibility scope</span><h3>mBot2 is the supported profile</h3>
+      <p>Additional robot kits, shared student STL uploads, and a class robot inventory are not connected. This workspace does not claim those builds are simulation-compatible.</p>
+      <div class="robot-footer"><span class="status-pill planned">Other kits not supported</span><a class="section-link" href="upgrade2.html#hardware" target="_blank" rel="noopener">Inspect mBot2 model</a></div>
+    </article>
+  </div>
+  <div style="height:16px"></div>
+  <div class="report-callout"><h3>Physical checks stay physical</h3><p>Competition pack inspections in the simulator record student-entered dimensions and build confirmation. Measure the assembled robot and verify current event rules before treating it as compliant.</p></div>
+</section>
+
+        <section class="page" id="page-reports" aria-labelledby="reports-title">
+          <div class="page-heading">
+            <div><p class="eyebrow">Evidence, not just activity</p><h1 id="reports-title">Practice evidence</h1><p class="subheading">Review simulator attempts students submitted for the selected class. Results show recorded practice, not an automatic skill rating.</p></div>
+            <div class="heading-actions"><button type="button" id="practice-report-export" class="button" data-action="export">↓ Export sample report</button></div>
+          </div>
+          <div id="live-reports" hidden>
+            <div class="grid stats-grid" aria-label="Submitted practice evidence summary">
+              <article class="card stat-card"><div class="stat-top"><span class="stat-label">Submitted attempts</span><span class="stat-icon" aria-hidden="true">↗</span></div><div id="report-attempt-count" class="stat-value">0</div><div class="stat-foot">Student-submitted simulator runs</div></article>
+              <article class="card stat-card"><div class="stat-top"><span class="stat-label">Learners represented</span><span class="stat-icon" aria-hidden="true">◇</span></div><div id="report-learner-count" class="stat-value">0</div><div class="stat-foot">With at least one submitted run</div></article>
+              <article class="card stat-card"><div class="stat-top"><span class="stat-label">Coach reviewed</span><span class="stat-icon" aria-hidden="true">✓</span></div><div id="report-reviewed-count" class="stat-value">0</div><div class="stat-foot">Attempts with saved coach feedback</div></article>
+              <article class="card stat-card"><div class="stat-top"><span class="stat-label">Assignments with evidence</span><span class="stat-icon" aria-hidden="true">▤</span></div><div id="report-assignment-count" class="stat-value">0</div><div class="stat-foot">Of the selected class assignments</div></article>
+            </div>
+            <article class="card table-card">
+              <div class="card-pad section-title"><div><h2>Submitted attempts</h2><p id="practice-report-caption">Evidence for the selected class</p></div></div>
+              <div class="table-wrap"><table><thead><tr><th>Learner label</th><th>Assignment &amp; activity</th><th>Attempt</th><th>Practice result</th><th>Coach review</th><th>Submitted</th></tr></thead><tbody id="practice-report-rows"></tbody></table></div>
+              <p id="practice-report-empty" class="empty-note card-pad" hidden>No simulator attempts have been submitted for this class yet.</p>
+            </article>
+            <p class="field-hint">Practice results are student-submitted simulator records. They are not a verified competition score or an automatic assessment of skill.</p>
+          </div>
+          <div id="sample-reports" class="grid report-grid">
+            <article class="card card-pad">
+              <div class="section-title"><div><h2>Skill evidence</h2><p>Illustrative rubric results · sample only</p></div><span class="status-pill review">Demo data</span></div>
+              <div class="report-rows">
+                <div class="report-row"><span>Plan an algorithm</span><div class="report-meter"><span style="width:78%"></span></div><strong>78%</strong></div>
+                <div class="report-row"><span>Use sensor data</span><div class="report-meter"><span style="width:64%"></span></div><strong>64%</strong></div>
+                <div class="report-row"><span>Test &amp; debug</span><div class="report-meter"><span style="width:52%"></span></div><strong>52%</strong></div>
+                <div class="report-row"><span>Explain a design</span><div class="report-meter"><span style="width:69%"></span></div><strong>69%</strong></div>
+              </div>
+            </article>
+            <aside class="report-callout">
+              <h3>How this could support teaching</h3>
+              <p>Surface who may need help, which concept deserves another lesson, and what evidence supports that signal. A real report needs a validated rubric, transparent data definitions and teacher controls.</p>
+              <div style="height:12px"></div>
+              <button type="button" class="button button-small" data-action="toast" data-message="No student-level analytics are connected in this prototype.">Review data definitions</button>
+            </aside>
+          </div>
+          <div style="height:16px"></div>
+          <article class="card table-card">
+            <div class="card-pad section-title"><div><h2>Suggested teacher check-ins</h2><p>Example prompts, not automated judgments</p></div></div>
+            <div class="table-wrap"><table><thead><tr><th>Group</th><th>Signal</th><th>Possible next step</th></tr></thead><tbody>
+              <tr><td>Learners 02, 05</td><td>Several retries on sensor thresholds</td><td>Ask students to predict the reading before rerunning</td></tr>
+              <tr><td>Learners 08, 11</td><td>Assignment started but not submitted</td><td>Check whether they need more lab time or help saving work</td></tr>
+              <tr><td>Whole class</td><td>Debugging evidence is lower in this sample</td><td>Model one small change-and-test loop</td></tr>
+            </tbody></table></div>
+          </article>
+        </section>
+
+        <section class="page" id="page-plan" aria-labelledby="plan-title">
+          <div class="page-heading">
+            <div><p class="eyebrow">Workspace settings</p><h1 id="plan-title">Workspace status &amp; data</h1><p class="subheading">A live summary of the selected class and the services this workspace currently uses.</p></div>
+          </div>
+          <div class="grid stats-grid" aria-label="Current workspace status">
+            <article class="card stat-card"><div class="stat-top"><span class="stat-label">Account</span></div><div id="workspace-status-account" class="stat-value" style="font-size:15px">Not signed in</div><div id="workspace-status-access" class="stat-foot">Sign in to load private workspace data</div></article>
+            <article class="card stat-card"><div class="stat-top"><span class="stat-label">Classes</span></div><div id="workspace-status-classes" class="stat-value">0</div><div class="stat-foot">Owned by this workspace</div></article>
+            <article class="card stat-card"><div class="stat-top"><span class="stat-label">Learner labels</span></div><div id="workspace-status-learners" class="stat-value">0</div><div id="workspace-status-class-name" class="stat-foot">No class selected</div></article>
+            <article class="card stat-card"><div class="stat-top"><span class="stat-label">Assignments</span></div><div id="workspace-status-assignments" class="stat-value">0</div><div id="workspace-status-published" class="stat-foot">0 published</div></article>
+            <article class="card stat-card"><div class="stat-top"><span class="stat-label">Submitted attempts</span></div><div id="workspace-status-attempts" class="stat-value">0</div><div id="workspace-status-reviewed" class="stat-foot">0 coach reviewed</div></article>
+          </div>
+          <div style="height:16px"></div>
+          <article class="card card-pad">
+            <div class="section-title"><div><h2>Data and connections</h2><p id="workspace-status-scope">Workspace data is not loaded.</p></div></div>
+            <div class="grid curriculum-grid">
+              <div class="mapping-box"><strong>Available now</strong>Private teacher classes, learner labels, assignments, student-submitted practice evidence, coach feedback, and competition-pack review.</div>
+              <div class="mapping-box"><strong>Student handoff</strong>Students join with a class code. Simulator runs stay in their browser until they choose to submit them.</div>
+              <div class="mapping-box"><strong>Not connected</strong>Billing, paid seats, school-wide tenancy, SIS rostering, device telemetry, and automatic skill analytics are not implemented.</div>
+            </div>
+          </article>
+        </section>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <dialog id="assignment-dialog" aria-labelledby="assignment-dialog-title">
+    <form class="dialog-inner" id="assignment-form">
+      <div class="dialog-head"><div><h2 id="assignment-dialog-title">Create assignment</h2><p>Choose a simulator mission and optionally attach an approved competition-pack revision.</p></div><button type="button" class="close-button" data-close-dialog aria-label="Close dialog">×</button></div>
+      <div class="form-grid">
+        <label class="field">Assignment name<input id="assignment-name" name="name" required maxlength="80" placeholder="e.g. Sensor detective"></label>
+        <label class="field">Instructions for learners<textarea id="assignment-description" name="description" maxlength="2000" rows="3" placeholder="Explain what to try, what to observe, or what students should reflect on."></textarea><span class="field-hint">Keep instructions focused on the mission and what learners should notice. Avoid adding personal information.</span></label>
+        <label class="field">Class<select id="assignment-class" name="class"><option value="grade7">Grade 7 · Robotics Lab</option><option value="grade8">Grade 8 · Design Studio</option><option value="club">After-school · Robo Club</option></select></label>
+        <label class="field">Due date<input name="due" type="date"></label>
+        <label class="field">Simulator activity<select id="assignment-simulator-challenge" name="simulatorChallengeId"></select><span class="field-hint">Published assignments and assignments with student evidence keep their mission and pack.</span></label>
+        <label class="field">Approved competition pack (optional)
+          <select id="assignment-competition-pack" name="competitionPackReviewRequestId"><option value="">No competition pack</option></select>
+          <span class="field-hint">Only approved revisions can be assigned. Pack-based obstacle and zone practice requires a square field and MakeX mission 21–26; other scoring and object handling remain reference-only.</span>
+        </label>
+      </div>
+      <div class="dialog-actions"><button type="button" class="button" data-close-dialog>Cancel</button><button class="button button-primary" type="submit">Add to demo view</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="submission-review-dialog" aria-labelledby="submission-review-title">
+    <div class="dialog-inner">
+      <div class="dialog-head"><div><h2 id="submission-review-title">Student work</h2><p>Review written assignments and simulator attempts, then leave coach feedback.</p></div><button type="button" class="close-button" data-close-dialog aria-label="Close dialog">×</button></div>
+      <div id="submission-review-list" class="submission-review-list"></div>
+      <div class="dialog-actions"><button type="button" class="button" data-close-dialog>Done</button></div>
+    </div>
+  </dialog>
+
+  <dialog id="invite-dialog" aria-labelledby="invite-dialog-title">
+  <form class="dialog-inner" id="invite-form">
+    <div class="dialog-head"><div><h2 id="invite-dialog-title">Share a class join link</h2><p>Students who have this link can join the selected class with a classroom-approved pseudonym. Share it privately.</p></div><button type="button" class="close-button" data-close-dialog aria-label="Close dialog">×</button></div>
+    <div class="form-grid">
+      <label class="field">Class<select id="invite-class" name="classId" required></select></label>
+      <div id="invite-link-panel" class="student-join-note" hidden>
+        <label class="field" for="invite-join-link">Class join link<input id="invite-join-link" type="url" readonly></label>
+        <p id="invite-link-status" class="field-hint">Anyone who receives this link can request to join this class.</p>
+      </div>
+      <p id="invite-link-error" class="pack-error" hidden></p>
+    </div>
+    <div class="dialog-actions"><button type="button" class="button" data-close-dialog>Cancel</button><button id="invite-copy-button" class="button button-primary" type="submit">Copy join link</button></div>
+  </form>
+</dialog>
+
+  <dialog id="class-dialog" aria-labelledby="class-dialog-title">
+    <form class="dialog-inner" id="class-form">
+      <div class="dialog-head"><div><h2 id="class-dialog-title">Create class</h2><p>Create a teacher-owned classroom workspace.</p></div><button type="button" class="close-button" data-close-dialog aria-label="Close dialog">×</button></div>
+      <div class="form-grid">
+        <label class="field">Class name<input name="name" required maxlength="100" placeholder="e.g. Robotics Lab A"></label>
+        <label class="field">Grade or group<input name="gradeLabel" maxlength="80" placeholder="e.g. Grade 7"></label>
+      </div>
+      <div class="dialog-actions"><button type="button" class="button" data-close-dialog>Cancel</button><button class="button button-primary" type="submit">Save class</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="learner-dialog" aria-labelledby="learner-dialog-title">
+    <form class="dialog-inner" id="learner-form">
+      <div class="dialog-head"><div><h2 id="learner-dialog-title">Add learner label</h2><p>Use a classroom-approved pseudonym or label; do not enter sensitive personal details.</p></div><button type="button" class="close-button" data-close-dialog aria-label="Close dialog">×</button></div>
+      <div class="form-grid">
+        <label class="field">Class<select id="learner-class" name="class" required></select></label>
+        <label class="field">Learner label<input name="displayName" required maxlength="80" placeholder="e.g. Team Blue 1"></label>
+      </div>
+      <div class="dialog-actions"><button type="button" class="button" data-close-dialog>Cancel</button><button class="button button-primary" type="submit">Save learner label</button></div>
+    </form>
+  </dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="/classroom-app.js"></script>
+</body>
+</html>

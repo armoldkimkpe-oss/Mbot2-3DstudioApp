@@ -1,0 +1,12 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", sans-serif;
+  --font-mono: "JetBrains Mono", monospace;
+  --color-mbBlue: #00A8E8;
+  --color-mbDark: #0B1220;
+  --color-mbPanel: #121C2E;
+  --color-mbCard: #19263E;
+  --color-mbBorder: #243554;
+  --color-mbChassis: #0077C8;
+}

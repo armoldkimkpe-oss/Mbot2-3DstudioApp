@@ -1,0 +1,54 @@
+I understand the project as a 3D mBot2 learning studio combining robot driving, block programming, challenges, hardware exploration, and optional classroom or real-robot features. To identify the problem you most want to solve, answer these four questions:
+
+1. **Who is the main user right now?** Beginner students, teachers, robotics competitors, or independent learners?
+2. **What should that user be able to do better after using the app?**
+3. **Which gap matters most today?** Learning flow, simulator accuracy, real mBot2 connection, classroom tools, or something else?
+4. **What is the one outcome that would make the next release a success?** For example, one complete lesson that a beginner can finish independently.
+
+I read your goal as figuring out **what this app should solve for its users**
+before deciding what to build next. From the project, I infer it’s an mBot2 robotics learning studio, but I don’t yet know which user problem is the priority.
+
+1. Who is struggling today: a student learning robotics, a teacher running a class, or a team preparing for competition?
+2. What are they trying to accomplish when they use the app?
+3. Where do they get stuck, or what can’t they do with the tools they have now?
+4. What should they be able to do independently after using your app?
+
+
+Here’s how I understand the **5 Ws** so far:
+
+- **Who:** Students are the main learners. Teachers and coaches guide and track their progress;
+competitors are a key group with a specific practice problem.
+- **What:** Help learners build robotics and 3D CAD skills through virtual,
+ interactive practice, while reducing the cost and access barriers of physical kits and competition fields.
+- **When:** Before or during class, at home, and while preparing for competitions.
+- **Where:** On available school or personal devices. A physical mBot2 can add value, but shouldn’t be required.
+- **Why:** The app should complement mBlock with a flexible practice environment: students can learn, experiment,
+and repeat exercises when real kits, field space, or practice time are limited.
+
+**The core problem you’re solving:
+** students need more affordable, repeatable robotics practice than schools and competition venues can provide,
+while teachers need a practical way to support that learning.
+
+One product risk is trying to serve students, teachers, competitors,
+ CAD learners, and hardware testing equally in the first release.
+The next decision is **which group and use case to build around first**.
+My recommendation is students preparing for robotics competitions, with a teacher or coach view as the supporting workflow.
+
+
+The project already has a strong student-side base: competition arenas, MakeX robot profiles, missions, scoring, and a block-programming workflow.
+ The classroom prototype also sketches assignments, but it explicitly says student submissions and progress reports are not connected yet.
+That points to the main gap: **a reliable practice loop that connects competition tasks to repeatable student attempts and useful coach feedback.
+**
+
+A good first build slice is one complete session: a coach assigns a field challenge;
+ a student plans and runs a program; the app scores the attempt and saves the result;
+the coach can review it. That makes learning and coaching the core. CAD, real-robot connection,
+and broader analytics can build on that loop.
+
+A common beginner trap is adding more features before proving that one practice session teaches something and gives a coach useful evidence.
+ Experienced robotics teams start from a specific field, rules, scoring rubric,
+and robot constraints;
+then they validate whether the simulation models those conditions closely enough to support practice.
+
+**Which specific local competition and season should the first challenge represent?**
+That determines the field layout, rules, scoring, and robot constraints we should build around.

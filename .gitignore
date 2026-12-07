@@ -1,0 +1,10 @@
+.env.local
+.env.*.local
+node_modules/
+classroom-dist/
+.continue/
+.kilo/
+.playwright-mcp/
+
+# BOB workspace memory
+.bob/

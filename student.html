@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex,nofollow">
+    <title>Student workspace · mBot2 Studio</title>
+    <meta http-equiv="refresh" content="0;url=./classroom-prototype.html?join=1">
+  </head>
+  <body>
+    <main>
+      <h1>Opening the student workspace</h1>
+      <p>If the page does not open, <a id="student-workspace-link" href="./classroom-prototype.html?join=1">continue to student sign in</a>.</p>
+    </main>
+    <script>
+      const target = new URL('./classroom-prototype.html', window.location.href);
+      target.searchParams.set('join', '1');
+      const suppliedJoinCode = new URLSearchParams(window.location.search).get('join');
+      if (suppliedJoinCode && suppliedJoinCode !== '1') {
+        target.hash = `join=${encodeURIComponent(suppliedJoinCode)}`;
+      } else if (window.location.hash) {
+        target.hash = window.location.hash;
+      }
+      document.getElementById('student-workspace-link').href = target.toString();
+      window.location.replace(target.toString());
+    </script>
+  </body>
+</html>

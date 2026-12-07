@@ -1,0 +1,24 @@
+{
+  "name": "mbot2-studio-3d",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "start": "vite --config classroom.vite.config.js --configLoader native --port 5173 --open /classroom-prototype.html",
+    "dev": "tailwindcss -i ./src/input.css -o ./dist/output.css --watch=always",
+    "build": "tailwindcss -i ./src/input.css -o ./dist/output.css --minify",
+    "classroom:dev": "vite --config classroom.vite.config.js --configLoader native --open /classroom-prototype.html",
+    "classroom:build": "tailwindcss -i ./src/input.css -o ./dist/output.css --minify && node scripts/prepare-classroom-build.js && vite build --config classroom.vite.config.js --configLoader native"
+  },
+  "keywords": [],
+  "type": "commonjs",
+  "dependencies": {
+    "@supabase/supabase-js": "^2.57.0",
+    "@tailwindcss/cli": "^4.3.5",
+    "tailwindcss": "^4.3.5",
+    "three": "0.160.0"
+  },
+  "devDependencies": {
+    "vite": "^7.1.7"
+  }
+}
