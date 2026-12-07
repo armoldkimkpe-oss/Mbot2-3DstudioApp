@@ -177,6 +177,7 @@ let toastTimer;
 let authMode = 'sign-in';
 let currentUser = null;
 let authViewRequest = 0;
+let workspaceLoadWarning = '';
 let guestMode = false;
 let guestCompetitionPackDrafts = [];
 let classes = [...demoClasses];
@@ -836,6 +837,13 @@ function renderClassCards() {
 function renderWorkspacePicker() {
   if (!workspacePickerList) return;
   workspacePickerList.replaceChildren();
+  if (workspaceLoadWarning) {
+    const warning = document.createElement('p');
+    warning.className = 'pack-error';
+    warning.setAttribute('role', 'alert');
+    warning.textContent = workspaceLoadWarning;
+    workspacePickerList.append(warning);
+  }
   if (classes.length === 0) {
     const empty = document.createElement('p');
     empty.className = 'empty-note';
@@ -1034,16 +1042,21 @@ async function loadClassroomData(preferredClassId) {
   ]);
   if (currentUser?.id !== requestedUserId) return;
   if (classResult.error) throw classResult.error;
-  if (assignmentResult.error) throw assignmentResult.error;
-  if (learnerResult.error) throw learnerResult.error;
-  if (submissionResult.error) throw submissionResult.error;
-  if (textSubmissionResult.error) throw textSubmissionResult.error;
 
-  classes = classResult.data;
-  assignments = assignmentResult.data;
-  learners = learnerResult.data;
-  assignmentSubmissions = submissionResult.data;
-  assignmentTextSubmissions = textSubmissionResult.data;
+  const relatedErrors = [
+    assignmentResult.error && 'assignments',
+    learnerResult.error && 'learner labels',
+    submissionResult.error && 'simulator submissions',
+    textSubmissionResult.error && 'written submissions'
+  ].filter(Boolean);
+  workspaceLoadWarning = relatedErrors.length
+    ? `Your class list loaded, but ${relatedErrors.join(', ')} could not be loaded from Supabase. You can still open your class; some counts or details may be missing.`
+    : '';
+  classes = classResult.data || [];
+  assignments = assignmentResult.error ? [] : assignmentResult.data || [];
+  learners = learnerResult.error ? [] : learnerResult.data || [];
+  assignmentSubmissions = submissionResult.error ? [] : submissionResult.data || [];
+  assignmentTextSubmissions = textSubmissionResult.error ? [] : textSubmissionResult.data || [];
   if (preferredClassId) selectedClassId = preferredClassId;
   populateClassControls();
   updateLiveStats();
@@ -1184,6 +1197,7 @@ async function setAuthenticatedView(user) {
     renderPracticeReport();
     renderCompetitionPackReviewQueue();
     workspacePickerList.replaceChildren();
+    workspaceLoadWarning = '';
     accountAction.textContent = '＋ Invite learners';
     accountAction.dataset.action = 'sign-in';
     accountAction.textContent = 'Sign in';
@@ -1231,8 +1245,18 @@ async function setAuthenticatedView(user) {
     if (requestId === authViewRequest && currentUser?.id === user.id) renderWorkspacePicker();
   } catch (error) {
     if (requestId === authViewRequest && currentUser?.id === user.id) {
+      workspaceLoadWarning = '';
       workspacePickerList.replaceChildren();
-      showError(`Could not load your Supabase workspace data: ${error.message}`);
+      const warning = document.createElement('p');
+      warning.className = 'pack-error';
+      warning.setAttribute('role', 'alert');
+      warning.textContent = `Could not load your class list from Supabase: ${error.message}`;
+      const retry = document.createElement('button');
+      retry.type = 'button';
+      retry.className = 'button button-primary';
+      retry.dataset.workspaceRetry = 'true';
+      retry.textContent = 'Try again';
+      workspacePickerList.append(warning, retry);
     }
   }
 }
@@ -2307,6 +2331,10 @@ async function loadPublishedAssignments(classId, className) {
 populateSimulatorActivities();
 
 workspacePicker.addEventListener('click', event => {
+  if (event.target.closest('[data-workspace-retry]')) {
+    if (currentUser) setAuthenticatedView(currentUser);
+    return;
+  }
   const openButton = event.target.closest('[data-workspace-open]');
   if (openButton) {
     openClientWorkspace(openButton.dataset.workspaceOpen);
