@@ -18,7 +18,7 @@ The first release proves one repeatable practice session from assignment through
 ## Connect a Supabase project
 
 1. Create a Supabase project for the pilot.
-2. Apply every SQL migration in `supabase/migrations/` in filename order. The migrations build on one another; applying only the first migration will leave later classroom features unavailable. With the Supabase CLI, link the project and run `supabase db push`. In the SQL Editor, run each migration file in ascending filename order, from `20261204170000_classroom_pilot.sql` through `20261207100000_classroom_history_and_review_checks.sql`.
+2. Apply every SQL migration in `supabase/migrations/` in filename order. The migrations build on one another; applying only the first migration will leave later classroom features unavailable. With the Supabase CLI, link the project and run `supabase db push`. In the SQL Editor, run each migration file in ascending filename order, from `20261204170000_classroom_pilot.sql` through `20261208100000_require_program_evidence.sql`.
 3. In Authentication settings, enable email/password sign-in and configure the allowed redirect URL for your local or deployed classroom page. For real teacher onboarding, configure a production SMTP provider; Supabase's default email service is restricted.
 4. Copy `.env.example` to `.env.local`. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` from the project's API settings. A publishable/anon key is intended for browser use; **never** use a `service_role` or secret key here.
 5. Restart the dev server after changing environment values, then run:
@@ -42,7 +42,7 @@ Both environment values are required. If either is missing, the page shows a set
 ## Publish assignments for students
 
 1. In the teacher workspace, create an assignment and use **Assign challenge** to publish it immediately. Use **Pause assignment** to stop new student runs, or **Assign to students** to publish it again.
-2. Students who have joined the class can view active assignments, open the linked simulator mission, and submit saved attempts. Runs are stored in that student's browser until they are submitted.
+2. Students who have joined the class can view active assignments, open the linked simulator mission, and submit saved attempts. A submission includes the mBlock blocks captured when the student ran the program, so the coach can inspect the submitted program. Runs stay in that student's browser until submitted; snapshots are limited to 100 blocks and 128 KiB.
 3. Coaches review submitted simulator attempts in the classroom page and save written feedback. Students can see their submitted runs and feedback. Paused assignments remain visible to learners who have already submitted work; they cannot launch or submit new runs while paused.
 4. Written assignment responses, CSV exports, and a separate practice-evidence page are not part of the current classroom interface. The simulator's scores are student-reported practice evidence, not independently verified competition results.
 

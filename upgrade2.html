@@ -6331,6 +6331,7 @@
         return;
       }
 
+      recordPracticeProgramRun();
       await executeBlockList(runnable, myRunId);
 
       if (myRunId === programRunId) {
@@ -6550,10 +6551,26 @@
         competition: Boolean(challenge.isMakeX),
         startedAt: new Date().toISOString(),
         status: 'in_progress',
+        programSnapshot: null,
+        programRuns: 0,
         competitionPackScore: null,
         competitionPackScoreEvents: [],
         robotInspection: getSTLInspectionSnapshot()
       };
+      try { localStorage.setItem(ACTIVE_PRACTICE_ATTEMPT_KEY, JSON.stringify(currentPracticeAttempt)); } catch (e) {}
+    }
+
+    function recordPracticeProgramRun() {
+      if (!currentPracticeAttempt) return;
+      currentPracticeAttempt.programRuns = Math.min(100, (currentPracticeAttempt.programRuns || 0) + 1);
+      try {
+        const serialized = JSON.stringify(workspaceBlocks);
+        const isSubmittableSize = Array.isArray(workspaceBlocks) && countBlocks(workspaceBlocks) <= 100 &&
+          new TextEncoder().encode(serialized).byteLength <= 100 * 1024;
+        currentPracticeAttempt.programSnapshot = isSubmittableSize ? JSON.parse(serialized) : null;
+      } catch (error) {
+        currentPracticeAttempt.programSnapshot = null;
+      }
       try { localStorage.setItem(ACTIVE_PRACTICE_ATTEMPT_KEY, JSON.stringify(currentPracticeAttempt)); } catch (e) {}
     }
 
@@ -8471,6 +8488,10 @@
                 durationSec: Number.isInteger(attempt.durationSec) ? Math.max(0, Math.min(86400, attempt.durationSec)) : null,
                 stars: Number.isInteger(attempt.stars) ? Math.max(0, Math.min(3, attempt.stars)) : 0,
                 score: Number.isInteger(attempt.score) ? Math.max(0, Math.min(100000, attempt.score)) : null,
+                programSnapshot: Array.isArray(attempt.programSnapshot) && attempt.programSnapshot.length > 0
+                  ? sanitizeImportedWorkspaceBlocks(attempt.programSnapshot)
+                  : null,
+                programRuns: Number.isInteger(attempt.programRuns) ? Math.max(0, Math.min(100, attempt.programRuns)) : 0,
                 status: attempt.status
               }))
               .slice(0, 500);

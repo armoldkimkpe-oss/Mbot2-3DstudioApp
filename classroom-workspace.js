@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import { practiceAttemptsStorageKey } from './src/practice-attempt-storage.mjs';
+import { hasProgramEvidence, practiceAttemptsStorageKey } from './src/practice-attempt-storage.mjs';
 
 const app = document.querySelector('#app');
 const accountLabel = document.querySelector('#account-label');
@@ -268,7 +268,7 @@ async function openTeacherClass(classId) {
   currentSubmissions = [];
   for (let offset = 0; assignmentIds.length; offset += 500) {
     const result = await supabase.from('assignment_submissions')
-      .select('id,assignment_id,student_id,simulator_attempt_id,challenge_id,challenge_title,attempt_status,duration_sec,stars,score,started_at,ended_at,student_note,coach_feedback,reviewed_at,created_at')
+      .select('id,assignment_id,student_id,simulator_attempt_id,challenge_id,challenge_title,attempt_status,duration_sec,stars,score,program_snapshot,program_runs,started_at,ended_at,student_note,coach_feedback,reviewed_at,created_at')
       .in('assignment_id', assignmentIds)
       .order('created_at', { ascending: false })
       .range(offset, offset + 499);
@@ -323,7 +323,10 @@ function renderTeacherWorkspace(message = '') {
 
 function renderReviewCard(row) {
   const learner = currentMembers.find(member => member.student_id === row.student_id)?.display_name || 'Student';
-  return `<div class="card stack"><div class="row wrap"><div><strong>${escapeHtml(learner)} · ${escapeHtml(row.challenge_title)}</strong><p class="muted">${escapeHtml(row.attempt_status)} · ${row.duration_sec ?? '—'} seconds · ${row.stars ?? 0} stars${row.score == null ? '' : ` · score ${row.score}`}</p></div><span class="badge ${row.reviewed_at ? 'green' : 'amber'}">${row.reviewed_at ? 'Reviewed' : 'Needs your review'}</span></div>${row.student_note ? `<p class="muted"><strong>Student reflection:</strong> ${escapeHtml(row.student_note)}</p>` : '<p class="muted">No reflection added.</p>'}${row.coach_feedback ? `<div class="feedback"><strong>Your feedback:</strong> ${escapeHtml(row.coach_feedback)}</div>` : ''}<label class="field">Feedback for the student<textarea data-feedback-for="${escapeHtml(row.id)}" maxlength="4000" placeholder="Name one thing that worked and one thing to try next.">${escapeHtml(row.coach_feedback || '')}</textarea></label><button class="button small primary" data-save-feedback="${escapeHtml(row.id)}" type="button">Save feedback</button></div>`;
+  const codeSnapshot = Array.isArray(row.program_snapshot) && row.program_snapshot.length
+    ? `<details><summary>View submitted mBlock program (${row.program_runs || 0} runs)</summary><pre class="code-snapshot">${escapeHtml(JSON.stringify(row.program_snapshot, null, 2))}</pre></details>`
+    : '<p class="muted">This older run has no saved program snapshot.</p>';
+  return `<div class="card stack"><div class="row wrap"><div><strong>${escapeHtml(learner)} · ${escapeHtml(row.challenge_title)}</strong><p class="muted">${escapeHtml(row.attempt_status)} · ${row.duration_sec ?? '—'} seconds · ${row.stars ?? 0} stars${row.score == null ? '' : ` · score ${row.score}`}</p></div><span class="badge ${row.reviewed_at ? 'green' : 'amber'}">${row.reviewed_at ? 'Reviewed' : 'Needs your review'}</span></div>${codeSnapshot}${row.student_note ? `<p class="muted"><strong>Student reflection:</strong> ${escapeHtml(row.student_note)}</p>` : '<p class="muted">No reflection added.</p>'}${row.coach_feedback ? `<div class="feedback"><strong>Your feedback:</strong> ${escapeHtml(row.coach_feedback)}</div>` : ''}<label class="field">Feedback for the student<textarea data-feedback-for="${escapeHtml(row.id)}" maxlength="4000" placeholder="Name one thing that worked and one thing to try next.">${escapeHtml(row.coach_feedback || '')}</textarea></label><button class="button small primary" data-save-feedback="${escapeHtml(row.id)}" type="button">Save feedback</button></div>`;
 }
 
 async function createAssignment(event) {
@@ -366,7 +369,7 @@ async function showStudentWorkspace() {
     const data = assignmentsResult.data || [];
     const ids = data.map(item => item.id);
     const submissionsResult = ids.length
-      ? await supabase.from('assignment_submissions').select('id,assignment_id,simulator_attempt_id,challenge_title,attempt_status,duration_sec,stars,score,student_note,coach_feedback,reviewed_at,created_at').in('assignment_id', ids).order('created_at', { ascending: false })
+      ? await supabase.from('assignment_submissions').select('id,assignment_id,simulator_attempt_id,challenge_title,attempt_status,duration_sec,stars,score,program_snapshot,program_runs,student_note,coach_feedback,reviewed_at,created_at').in('assignment_id', ids).order('created_at', { ascending: false })
       : { data: [], error: null };
     if (submissionsResult.error) throw submissionsResult.error;
     if (request !== pageRequest) return;
@@ -396,11 +399,15 @@ function renderStudentWorkspace() {
     const challenge = challengeNames.find(item => item.id === assignment.simulator_challenge_id);
     const submissions = studentSubmissions.filter(item => item.assignment_id === assignment.id);
     const submittedIds = new Set(submissions.map(item => item.simulator_attempt_id));
-    const pending = attempts.filter(item => item.assignmentId === assignment.id && Number(item.challengeId) === assignment.simulator_challenge_id && ['completed','abandoned','interrupted'].includes(item.status) && !submittedIds.has(item.id));
+    const matchingAttempts = attempts.filter(item => item.assignmentId === assignment.id && Number(item.challengeId) === assignment.simulator_challenge_id && ['completed','abandoned','interrupted'].includes(item.status) && !submittedIds.has(item.id));
+    const pending = matchingAttempts.filter(hasProgramEvidence);
+    const programHint = acceptingWork && matchingAttempts.some(item => !pending.includes(item))
+      ? '<p class="notice">This run has no submit-ready program snapshot. Make sure your program has 100 or fewer blocks and is under 100 KiB, then run it again before you submit.</p>'
+      : '';
     const runLink = challenge && acceptingWork ? `<a class="button primary" href="./upgrade2.html?challenge=${assignment.simulator_challenge_id}&assignment=${encodeURIComponent(assignment.id)}&student=${encodeURIComponent(currentUser.id)}" target="_blank" rel="noopener">Open ${escapeHtml(challenge.title)}</a>` : '';
     const submit = acceptingWork && pending.length ? `<label class="field">What did you test or change? (optional)<textarea data-note-for="${escapeHtml(assignment.id)}" maxlength="2000" placeholder="Tell your coach what you tried."></textarea></label><button class="button small primary" type="button" data-submit-assignment="${escapeHtml(assignment.id)}">Send ${pending.length} attempt${pending.length === 1 ? '' : 's'} to coach</button>` : '';
     const evidence = submissions.map(row => `<div class="card"><div class="row wrap"><strong>${escapeHtml(row.challenge_title)}</strong><span class="badge ${row.reviewed_at ? 'green' : 'amber'}">${row.reviewed_at ? 'Coach reviewed' : 'Sent to coach'}</span></div><p class="muted">${escapeHtml(row.attempt_status)} · ${row.duration_sec ?? '—'} seconds · ${row.stars} stars${row.score == null ? '' : ` · score ${row.score}`}</p>${row.student_note ? `<p class="muted">Your note: ${escapeHtml(row.student_note)}</p>` : ''}${row.coach_feedback ? `<div class="feedback"><strong>Coach feedback:</strong> ${escapeHtml(row.coach_feedback)}</div>` : ''}</div>`).join('');
-    return `<article class="assignment"><div class="row wrap"><div><span class="badge ${acceptingWork ? 'green' : 'amber'}">${acceptingWork ? 'Assigned' : 'Paused'}</span><h2 style="margin-top:9px">${escapeHtml(assignment.title)}</h2><p class="muted">${escapeHtml(challenge?.title || 'Your teacher has not chosen a simulator challenge yet.')}${assignment.due_at ? ` · Due ${escapeHtml(new Date(`${assignment.due_at}T00:00:00`).toLocaleDateString())}` : ''}</p></div>${runLink}</div>${assignment.description ? `<p class="muted">${escapeHtml(assignment.description)}</p>` : ''}${acceptingWork ? submit : '<p class="muted">This assignment is paused. You can still see your submitted work and coach feedback.</p>'}${evidence ? `<div class="list">${evidence}</div>` : ''}</article>`;
+    return `<article class="assignment"><div class="row wrap"><div><span class="badge ${acceptingWork ? 'green' : 'amber'}">${acceptingWork ? 'Assigned' : 'Paused'}</span><h2 style="margin-top:9px">${escapeHtml(assignment.title)}</h2><p class="muted">${escapeHtml(challenge?.title || 'Your teacher has not chosen a simulator challenge yet.')}${assignment.due_at ? ` · Due ${escapeHtml(new Date(`${assignment.due_at}T00:00:00`).toLocaleDateString())}` : ''}</p></div>${runLink}</div>${assignment.description ? `<p class="muted">${escapeHtml(assignment.description)}</p>` : ''}${programHint}${acceptingWork ? submit : '<p class="muted">This assignment is paused. You can still see your submitted work and coach feedback.</p>'}${evidence ? `<div class="list">${evidence}</div>` : ''}</article>`;
   }).join('') : '<div class="empty">Your teacher has not assigned a challenge yet. Check back later.</div>';
   frame(`<div class="row wrap"><div><span class="badge">${escapeHtml(studentClass.name)}</span><p class="muted">Your work is saved after you send it to your teacher or coach.</p></div><button id="leave-student" class="button small" type="button">Leave this device</button></div><div class="list">${content}</div>`, `Hello, ${studentClass.learnerLabel || 'student'}`, 'Choose an assignment, practice in the simulator, then send your run to your coach.');
   document.querySelector('#leave-student').addEventListener('click', async () => {
@@ -416,8 +423,8 @@ async function submitAttempts(button) {
   const assignment = studentAssignments.find(item => item.id === assignmentId);
   const challengeId = Number(assignment?.simulator_challenge_id);
   const submitted = new Set(studentSubmissions.filter(item => item.assignment_id === assignmentId).map(item => item.simulator_attempt_id));
-  const attempts = getLocalAttempts().filter(item => item.assignmentId === assignmentId && Number(item.challengeId) === challengeId && ['completed','abandoned','interrupted'].includes(item.status) && !submitted.has(item.id));
-  if (!attempts.length) return showMessage('No new runs are waiting to be sent. Complete the mission in the simulator first.', 'notice');
+  const attempts = getLocalAttempts().filter(item => item.assignmentId === assignmentId && Number(item.challengeId) === challengeId && ['completed','abandoned','interrupted'].includes(item.status) && hasProgramEvidence(item) && !submitted.has(item.id));
+  if (!attempts.length) return showMessage('There is no new run with a saved mBlock program. Run your blocks and finish the mission first.', 'notice');
   const session = await supabase.auth.getSession();
   if (session.error) return showMessage(session.error.message, 'notice error');
   const studentId = session.data.session?.user.id;
@@ -434,6 +441,8 @@ async function submitAttempts(button) {
     duration_sec: Number.isInteger(item.durationSec) ? Math.max(0, Math.min(86400, item.durationSec)) : null,
     stars: Number.isInteger(item.stars) ? Math.max(0, Math.min(3, item.stars)) : 0,
     score: Number.isInteger(item.score) && item.score >= 0 ? item.score : null,
+    program_snapshot: item.programSnapshot,
+    program_runs: item.programRuns,
     started_at: validIso(item.startedAt),
     ended_at: validIso(item.endedAt),
     student_note: note
