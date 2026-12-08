@@ -1,9 +1,11 @@
 const { defineConfig } = require('vite');
 const path = require('node:path');
+const react = require('@vitejs/plugin-react').default;
 
 const root = __dirname;
 
 module.exports = defineConfig({
+  plugins: [react()],
   publicDir: false,
   build: {
     outDir: 'classroom-dist',

@@ -1,6 +1,6 @@
 # Classroom pilot setup
 
-The classroom workspace is built around the first release goal in `project defence.txt`: a coach assigns one robotics challenge, a student programs and runs it in the simulator, the run is saved to Supabase, and the coach reviews it with feedback. Teacher accounts, classrooms, assignments, student memberships, practice attempts, and feedback use Supabase. Student access uses a private class code and a classroom pseudonym.
+The classroom workspace is a React and TypeScript page built around the first release goal in `project defence.txt`: a coach assigns one robotics challenge, a student programs and runs it in the simulator, the run is saved to Supabase, and the coach reviews it with feedback. Teacher accounts, classrooms, assignments, student memberships, practice attempts, and feedback use Supabase. Student access uses a private class code and a classroom pseudonym.
 
 ## Run the classroom and advanced simulator in Chrome
 
@@ -30,6 +30,8 @@ The first release proves one repeatable practice session from assignment through
 6. Create a teacher account, confirm its email if requested, sign in, and create a class. Add classroom-approved pseudonymous labels rather than unnecessary student personal information.
 
 Both environment values are required. If either is missing, the page shows a setup error and cannot sign in or save classroom data. `npm start` builds the simulator CSS and starts the classroom development server. `npm run build` builds a deployable multi-page site into `classroom-dist/`, including the teacher workspace, student entry page, both simulator pages, camera pages, simulator CSS, and local CAD assets. `npm run classroom:build` is an alias for the same production build. Configure the same environment values and authentication redirect URLs in the eventual hosting provider.
+
+The classroom interface is in `classroom-workspace.tsx`; `npm run typecheck` checks its TypeScript before a production build.
 
 ## Enable student class-code enrollment
 

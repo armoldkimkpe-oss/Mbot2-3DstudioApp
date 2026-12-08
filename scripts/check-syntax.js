@@ -4,7 +4,6 @@ const { resolve } = require('node:path');
 
 const root = resolve(__dirname, '..');
 const sourceFiles = [
-  ['classroom-workspace.js', true],
   ['src/simulator-auth.js', true],
   ['src/practice-attempt-storage.mjs', true],
   ['camera-phone.js', false],
